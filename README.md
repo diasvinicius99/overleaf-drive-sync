@@ -91,6 +91,49 @@ Simule somente essa cópia:
 
     python3 sincronizar.py --somente-copiar --simular
 
+## Comandos de terminal (v0.1.5)
+
+Em Linux e macOS, dois comandos executam o fluxo cotidiano com conferência em
+cada etapa, sem entrar na pasta do projeto. Para criá-los, execute uma vez, no
+clone deste repositório:
+
+    python3 instalar_comandos.py
+
+O instalador grava um bloco delimitado no `~/.zshrc` ou no `~/.bashrc`;
+execuções repetidas substituem o bloco.
+
+Publicar no Overleaf as saídas novas, depois que o código terminar de gravá-las:
+
+    sync_overleaf [NOME]
+
+As etapas são: escolha da instância; conferência de que a montagem do Drive já
+mostra as saídas da nuvem (com Rclone, a montagem é reiniciada quando
+desatualizada); credencial; lista do que muda; simulação; publicação; e
+conferência, arquivo a arquivo, no Overleaf. Qualquer falha interrompe o
+comando e mostra o final do log.
+
+Aplicar no Overleaf uma alteração de texto descrita por um patch:
+
+    patch_overleaf ARQUIVO_DO_PATCH.py [NOME]
+
+O patch é um script Python executado dentro de um clone novo do Overleaf: sem
+argumentos, simula e imprime `SIMULACAO OK`; com `--aplicar`, grava e imprime
+`APLICADO`. A primeira linha de comentário vira a mensagem do commit. O
+comando simula, aplica, faz commit e push e confere o commit no Overleaf.
+
+Sem `NOME`, os comandos usam a instância da pasta atual ou mostram um menu
+com as instâncias registradas em `~/.config/overleaf_drive_sync/instancias.json`.
+O registro é montado na primeira execução por uma busca no Drive (Rclone com
+`--fast-list` ou, sem Rclone, percurso da montagem), que ignora `00_BACKUP`,
+`99_ARQUIVO`, `99_OPERACIONAL` e pastas de rodadas. Para refazer a busca:
+
+    sync_overleaf --procurar
+
+O token segue a mesma regra do restante da automação: variável
+`OVERLEAF_GIT_TOKEN`, cache de credenciais do Git ou entrada oculta; nunca é
+gravado. Variáveis opcionais: `GOOGLE_DRIVE_ROOT`, `RCLONE_REMOTE` (padrão
+`gdrive:`) e `RCLONE_MOUNT_SERVICE` (padrão `rclone-gdrive.service`).
+
 ## Token do Overleaf
 
 O token nunca é gravado no código nem em `projeto.toml`.
@@ -160,7 +203,7 @@ exclusiva dos outputs, Git remoto descartável e geração de projetos.
 
 ## Estado
 
-Versão atual: `0.1.1-alpha`.
+Versão atual: `0.1.5-alpha`.
 
 O fluxo completo foi validado em Linux, com Google Drive montado por Rclone,
 e em Windows, com Google Drive para Desktop, em projetos reais do Overleaf.

@@ -1,8 +1,8 @@
-# Relatório técnico: Overleaf Drive Sync v0.1.4
+# Relatório técnico: Overleaf Drive Sync v0.1.5
 
 **Autor:** Vinícius José Dias  
 **Primeira consolidação:** 15 de outubro de 2026 (v0.1.0)  
-**Atualização:** 26 de novembro de 2026 (v0.1.4)  
+**Atualização:** 2 de dezembro de 2026 (v0.1.5)  
 **Repositório público:** https://github.com/Diass99/overleaf-drive-sync-template  
 **Licença:** MIT
 
@@ -16,8 +16,9 @@
 | 0.1.2 | não registrado | entre 25 e 26/11/2026 | Versão intermediária; alterações não documentadas neste relatório |
 | 0.1.3 | `f65c3af` | 26/11/2026 | Opção `sincronizacao.recursivo`: com `false`, só os arquivos do primeiro nível da pasta de outputs são copiados (subpastas de cache e backup ficam de fora); 24 testes |
 | 0.1.4 | `8a9bc28` | 26/11/2026 | Modo "outputs no próprio projeto": a pasta de outputs do Drive é a mesma pasta publicada no Overleaf, sem cópia intermediária; publicação respeita `recursivo`; o Overleaf nunca sobrescreve os produtos dos códigos; 26 testes |
+| 0.1.5 | ver `git log` | 02/12/2026 | Comandos de terminal `sync_overleaf` e `patch_overleaf`, com conferência em cada etapa, registro e busca automática de instâncias no Drive e instalador de atalhos; 34 testes |
 
-Estado de `main` em 26/11/2026: `8a9bc28`, todos os commits de autoria exclusiva de Vinícius José Dias, sem tags nem releases publicadas. Suíte de testes: 26 testes, com 1 ignorado fora do Windows (semântica de caminhos com unidade).
+Estado de `main` em 02/12/2026: v0.1.5, todos os commits de autoria exclusiva de Vinícius José Dias, sem tags nem releases publicadas. Suíte de testes: 34 testes, com 1 ignorado fora do Windows (semântica de caminhos com unidade).
 
 ## 1. Resumo executivo
 
@@ -110,6 +111,8 @@ Esse desenho elimina a disputa entre duas cópias do texto e mantém a operaçã
 ```text
 overleaf-drive-sync-template/
 ├── criar_projeto.py
+├── comandos.py
+├── instalar_comandos.py
 ├── .gitignore
 ├── LICENSE
 ├── pyproject.toml
@@ -117,6 +120,7 @@ overleaf-drive-sync-template/
 ├── src/
 │   └── overleaf_drive_sync/
 │       ├── __init__.py
+│       ├── comandos.py
 │       ├── configuracao.py
 │       ├── sincronizacao.py
 │       └── overleaf_git.py
@@ -124,6 +128,7 @@ overleaf-drive-sync-template/
 │   ├── main.tex
 │   └── sincronizar.py
 └── tests/
+    ├── test_comandos.py
     ├── test_configuracao.py
     ├── test_criar_projeto.py
     ├── test_overleaf_git.py
@@ -137,11 +142,13 @@ overleaf-drive-sync-template/
 - `configuracao.py`: detecção do Drive, validação de caminhos, extração do ID do Overleaf e leitura/escrita do TOML.
 - `sincronizacao.py`: mecanismo de cópia incremental e idempotente, recursiva ou só do primeiro nível.
 - `overleaf_git.py`: clone temporário, autenticação, backup do remoto, publicação, commit e push; detecção do modo "outputs no próprio projeto".
+- `comandos.py` e `src/overleaf_drive_sync/comandos.py`: comandos de terminal `sync_overleaf` e `patch_overleaf` (Seção 8.10).
+- `instalar_comandos.py`: grava os atalhos dos comandos no `~/.zshrc` ou no `~/.bashrc`.
 - `templates/main.tex`: documento mínimo usado na inicialização de um projeto novo.
 - `templates/sincronizar.py`: executável autônomo instalado na raiz de cada projeto.
 - `tests/`: testes unitários e de integração com repositório Git local descartável.
 - `README.md`: manual rápido do repositório.
-- `pyproject.toml`: metadados da versão `0.1.4`, Python 3.11 ou superior e autoria.
+- `pyproject.toml`: metadados da versão `0.1.5`, Python 3.11 ou superior e autoria.
 - `LICENSE`: licença MIT em nome de Vinícius José Dias.
 
 ## 6. Estrutura de uma instância gerada
@@ -263,6 +270,18 @@ Quando `sincronizacao.destino_outputs` resolve para a própria pasta de outputs 
 
 Sem essa condição, o comportamento anterior é mantido integralmente. Testes associados: `test_mesma_pasta_publica_so_a_raiz_e_preserva_o_drive` e `test_mesma_pasta_exige_publicacao_igual` (repositório Git local no papel do Overleaf).
 
+### 8.10. Comandos de terminal (v0.1.5)
+
+O uso cotidiano exigia três passos manuais depois de cada execução do código científico: conferir se a montagem do Drive já mostrava as saídas novas, simular e sincronizar. Alterações de texto exigiam ainda clonar o Overleaf, aplicar a mudança, fazer commit e push. A v0.1.5 reúne esses fluxos em dois comandos, executados de qualquer pasta, que imprimem o resultado de cada etapa e param na primeira falha, mostrando o final do log.
+
+`sync_overleaf [NOME]` executa sete etapas: (1) escolha da instância; (2) comparação dos MD5 da pasta de outputs na nuvem (`rclone lsjson --hash`) com os da montagem, reiniciando o serviço da montagem uma vez quando há diferença; (3) obtenção do token; (4) clone do Overleaf e lista dos arquivos novos e atualizados, encerrando sem publicar quando não há diferença; (5) `sincronizar.py --simular`; (6) `sincronizar.py`; (7) novo clone e conferência de que cada arquivo publicado é idêntico ao do Drive.
+
+`patch_overleaf ARQUIVO [NOME]` aplica um patch de texto em cinco etapas: clone novo do Overleaf, simulação (o patch deve imprimir `SIMULACAO OK`), aplicação (`APLICADO`), commit e push, e conferência de que o Overleaf está no commit enviado. O patch é um script Python que substitui trechos exatos e não grava nada se algum trecho não for encontrado, o que protege edições feitas por coautores no Overleaf.
+
+As instâncias são descobertas no Drive, pois o Git Bridge do Overleaf não oferece listagem de projetos: o token só dá acesso a um projeto de ID conhecido. A busca procura `.pipeline/projeto.toml` com Rclone (`lsf -R --fast-list`), ou percorre a montagem quando o Rclone não está disponível, ignorando `00_BACKUP`, `99_ARQUIVO`, `99_OPERACIONAL` e pastas de rodadas. O resultado fica em `~/.config/overleaf_drive_sync/instancias.json`, com o nome de `[projeto].nome` (ou da pasta); instâncias apagadas saem do registro automaticamente e uma instância nova é registrada quando o comando é executado dentro dela. A primeira busca por percurso da montagem, no Drive de referência (1265 pastas), levou alguns minutos; a listagem em lote reduz esse tempo.
+
+O token segue a ordem da Seção 9.1, com o cache de credenciais do Git no lugar do Secret do Colab, e é entregue ao Git por `GIT_ASKPASS` temporário. A variável `OVERLEAF_GIT_BASE` permite apontar os comandos para um repositório Git local, usado nos testes `tests/test_comandos.py` (busca e poda, escolha da instância, publicação com conferência e idempotência, parada em falha, patch aplicado e patch recusado sem gravação, instalador idempotente).
+
 ## 9. Segurança e autenticação
 
 ### 9.1. Token do Overleaf
@@ -299,7 +318,7 @@ O cliente OAuth público do Rclone atinge `403 rateLimitExceeded` em listagens g
 
 ### 10.1. Testes automatizados
 
-A suíte da v0.1.0 executou **20 testes com sucesso**. A v0.1.1 passou a 22 testes (1 ignorado fora do Windows), a v0.1.3 a 24 e a v0.1.4 a **26 testes**. A cobertura funcional inclui:
+A suíte da v0.1.0 executou **20 testes com sucesso**. A v0.1.1 passou a 22 testes (1 ignorado fora do Windows), a v0.1.3 a 24, a v0.1.4 a 26 e a v0.1.5 a **34 testes**. A cobertura funcional inclui:
 
 - detecção da raiz do Drive;
 - conversão para caminhos relativos portáteis;
@@ -322,7 +341,9 @@ A suíte da v0.1.0 executou **20 testes com sucesso**. A v0.1.1 passou a 22 test
 - preservação de um `main.tex` existente;
 - geração correta do ZIP inicial;
 - exclusão de `desktop.ini` e demais metadados de sistema (v0.1.1);
-- rejeição de caminhos com raiz ou unidade no Windows (v0.1.1).
+- rejeição de caminhos com raiz ou unidade no Windows (v0.1.1);
+- comandos `sync_overleaf` e `patch_overleaf`: busca de instâncias com poda, escolha por nome, pasta ou menu, publicação com conferência, parada em falha e patch recusado sem gravação (v0.1.5);
+- instalação idempotente dos atalhos no shell (v0.1.5).
 
 Comando de teste:
 
@@ -736,6 +757,9 @@ O `sincronizar.py` da raiz vem de `templates/sincronizar.py`. Em 26/11/2026 a in
 | ID do projeto rejeitado | URL/ID não contém 24 caracteres hexadecimais | copie a URL completa da página do projeto |
 | projeto local parece desatualizado | o modo simulado não persiste o backup | execute a sincronização real após validar a simulação |
 | nova estrutura não aparece em `~/GoogleDrive` | cache de diretórios da montagem (72 h) após mudanças feitas pelo `rclone` direto | `systemctl --user restart rclone-gdrive.service` |
+| `sync_overleaf` para na etapa 2 | a montagem ainda não mostra as saídas que já estão na nuvem | aguardar o fim da gravação e repetir; a montagem é reiniciada uma vez pelo próprio comando |
+| `patch_overleaf` para na simulação | o trecho a substituir não existe mais (edição no Overleaf) | refazer o patch sobre o texto atual; nada foi gravado |
+| instância nova não aparece no menu | registro anterior à criação da instância | executar o comando dentro da pasta dela ou `sync_overleaf --procurar` |
 | outputs antigos continuam no destino | modo incremental não apaga arquivos | remova manualmente após conferência ou implemente modo espelho futuro |
 
 ## 23. Regras operacionais recomendadas
@@ -788,9 +812,9 @@ Melhorias possíveis:
 4. modo espelho opcional com confirmação e lista prévia das exclusões;
 5. logs estruturados e relatório final em JSON;
 6. publicação de releases e tags semânticas no GitHub;
-7. integração contínua para executar os 26 testes em diferentes versões do Python;
+7. integração contínua para executar os 34 testes em diferentes versões do Python;
 8. documentação específica para macOS (Windows documentado na v0.1.1);
-9. pacote instalável com comando de terminal próprio.
+9. pacote instalável pelo `pip`, com os comandos de terminal registrados como pontos de entrada (na v0.1.5 eles são atalhos do shell).
 
 ## 26. Conclusão
 
