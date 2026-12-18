@@ -203,7 +203,7 @@ exclusiva dos outputs, Git remoto descartável e geração de projetos.
 
 ## Estado
 
-Versão atual: `0.1.5-alpha`.
+Versão atual: `0.1.5` (alfa).
 
 O fluxo completo foi validado em Linux, com Google Drive montado por Rclone,
 e em Windows, com Google Drive para Desktop, em projetos reais do Overleaf.

@@ -35,7 +35,7 @@ O sistema foi criado para resolver um fluxo de duas etapas:
 
 A principal precaução arquitetural é impedir que uma cópia antiga de um `.tex`, armazenada no Drive, sobrescreva uma edição recente feita no Overleaf. Para isso, cada sincronização começa clonando o estado mais recente do Overleaf. Os arquivos remotos são usados para atualizar a cópia de segurança no Drive, enquanto somente a árvore de outputs configurada é enviada de volta ao Overleaf.
 
-O resultado foi publicado como o repositório público **`diasvinicius99/overleaf-drive-sync-template`**. A versão inicial `0.1.0` tinha 20 testes automatizados e validação prática em um projeto real do Overleaf. A versão vigente, `0.1.4` (26/11/2026), acrescenta o modo em que a pasta de outputs do Drive e a pasta de figuras do Overleaf são a mesma pasta, com o mesmo nome nos dois lados, e eleva a suíte a 26 testes. Esse modo está em uso no projeto `PROJETO_DE_MESTRADO` (Seção 11.2).
+O resultado foi publicado como o repositório público **`diasvinicius99/overleaf-drive-sync-template`**. A versão inicial `0.1.0` tinha 20 testes automatizados e validação prática em um projeto real do Overleaf. A `0.1.4` (26/11/2026) acrescentou o modo em que a pasta de outputs do Drive e a pasta de figuras do Overleaf são a mesma pasta, com o mesmo nome nos dois lados, com 26 testes. A versão vigente, `0.1.5` (02/12/2026), acrescenta os comandos de terminal `sync_overleaf` e `patch_overleaf` e eleva a suíte a 34 testes. Esse modo está em uso no projeto `PROJETO_DE_MESTRADO` (Seção 11.2).
 
 ## 2. Objetivo e requisitos definidos
 
@@ -385,7 +385,7 @@ Primeiro commit:
 03d0092 Initial release: Overleaf Drive Sync v0.1.0
 ```
 
-Commits posteriores publicaram a v0.1.1 (`877b0bc` e `2618a5f`, 21/10/2026), a v0.1.3 (`f65c3af`, 26/11/2026) e a v0.1.4 (`8a9bc28`, 26/11/2026).
+Commits posteriores publicaram a v0.1.1 (`877b0bc` e `2618a5f`, 21/10/2026), a v0.1.3 (`f65c3af`, 26/11/2026), a v0.1.4 (`8a9bc28`, 26/11/2026) e a v0.1.5 (02/12/2026).
 
 A cópia histórica do template no Drive permaneceu separada, sem repositório `.git` operacional:
 
