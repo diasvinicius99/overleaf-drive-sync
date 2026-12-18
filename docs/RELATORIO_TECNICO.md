@@ -35,7 +35,7 @@ O sistema foi criado para resolver um fluxo de duas etapas:
 
 A principal precaução arquitetural é impedir que uma cópia antiga de um `.tex`, armazenada no Drive, sobrescreva uma edição recente feita no Overleaf. Para isso, cada sincronização começa clonando o estado mais recente do Overleaf. Os arquivos remotos são usados para atualizar a cópia de segurança no Drive, enquanto somente a árvore de outputs configurada é enviada de volta ao Overleaf.
 
-O resultado foi publicado como o repositório público **`diasvinicius99/overleaf-drive-sync`**. A versão inicial `0.1.0` tinha 20 testes automatizados e validação prática em um projeto real do Overleaf. A `0.1.4` (26/11/2026) acrescentou o modo em que a pasta de outputs do Drive e a pasta de figuras do Overleaf são a mesma pasta, com o mesmo nome nos dois lados, com 26 testes. A versão vigente, `0.1.5` (02/12/2026), acrescenta os comandos de terminal `sync_overleaf` e `patch_overleaf` e eleva a suíte a 34 testes. Esse modo está em uso no projeto `PROJETO_DE_MESTRADO` (Seção 11.2).
+O resultado foi publicado como o repositório público **`diasvinicius99/overleaf-drive-sync`**. A versão inicial `0.1.0` tinha 20 testes automatizados e validação prática em um projeto real do Overleaf. A `0.1.4` (26/11/2026) acrescentou o modo em que a pasta de outputs do Drive e a pasta de figuras do Overleaf são a mesma pasta, com o mesmo nome nos dois lados, com 26 testes. A versão vigente, `0.1.5` (02/12/2026), acrescenta os comandos de terminal `sync_overleaf` e `patch_overleaf` e eleva a suíte a 34 testes.
 
 ## 2. Objetivo e requisitos definidos
 
@@ -363,11 +363,11 @@ O modo simulado mostrou as operações sem alterar o Drive nem o remoto. A execu
 
 Isso confirmou o fluxo completo: configuração, autenticação, cópia recursiva, publicação, idempotência e preservação do texto remoto.
 
-### 10.3. Validação da v0.1.4 no PROJETO_DE_MESTRADO
+### 10.3. Validação da v0.1.4 em projeto real
 
-Em 26/11/2026, a simulação e a execução real na raiz `03_PROJETO_DE_MESTRADO` resultaram em: 36 arquivos de texto do Overleaf copiados para o Drive (10 diretórios), etapa "Outputs → pasta raiz" dispensada, 55 figuras idênticas entre `06_OUTPUTS` do Drive e `06_OUTPUTS/` do Overleaf e nenhum commit necessário.
+Em 26/11/2026, a simulação e a execução real em um projeto de dissertação resultaram em: 36 arquivos de texto do Overleaf copiados para o Drive (10 diretórios), etapa "Outputs → pasta raiz" dispensada, 55 figuras idênticas entre a pasta de outputs do Drive e a do Overleaf e nenhum commit necessário.
 
-## 11. Publicação no GitHub e instâncias
+## 11. Publicação no GitHub
 
 O template foi copiado para um clone operacional fora do Drive:
 
@@ -387,68 +387,7 @@ Primeiro commit:
 
 Commits posteriores publicaram a v0.1.1 (`877b0bc` e `2618a5f`, 21/10/2026), a v0.1.3 (`f65c3af`, 26/11/2026), a v0.1.4 (`8a9bc28`, 26/11/2026) e a v0.1.5 (02/12/2026).
 
-A cópia histórica do template no Drive permaneceu separada, sem repositório `.git` operacional:
-
-```text
-~/GoogleDrive/01_TEMPLATE_PROJETOS/01_MODELO_OVERLEAF_AUTOMATIZADO
-```
-
 Daqui em diante, o GitHub e o clone local devem ser tratados como fonte oficial do código da automação.
-
-### 11.1. Instâncias no Drive
-
-Situação em 26/11/2026:
-
-| Instância | Projeto Overleaf | Pasta de outputs | Destino | Versão | Situação |
-|---|---|---|---|---|---|
-| PROJETO_DE_MESTRADO | (omitido) | `01_ESTUDOS/05_OCEANOGRAFIA/02_MESTRADO/03_PROJETO_DE_MESTRADO/06_OUTPUTS` | `06_OUTPUTS` (mesma pasta) | 0.1.4 | Em uso |
-| ARTIGO_DIS (antiga) | (omitido) | `01_ESTUDOS/06_MEUS_ARTIGOS_e_REVISOES/01_ARTIGOS/03_Artigo_DIS/04_OUTPUTS` | `assets` | 0.1.0 | Projeto Overleaf substituído pelo `PROJETO_DE_MESTRADO` |
-| Qualificação II (antiga) | (omitido) | antiga `06_OUTPUTS/05_QUALI2` | `assets` | 0.1.1 | Arquivada em `99_ARQUIVO/07_QUALIFICACAO/02_QUALI_2/02_DOCUMENTO_QUALI2` |
-| Divulgação Qualificação II (antiga) | (omitido) | antiga `06_OUTPUTS/04_DIVULGACAO_QUALI2` | `figuras` | 0.1.1 | Arquivada em `99_ARQUIVO/07_QUALIFICACAO/02_QUALI_2/01_DIVULGACAO_QUALI2` |
-| TESTE_Overleaf_Drive_Sync | (omitido) | `01_TEMPLATE_PROJETOS/00_OUTPUT_TESTE_EXTREMO` | `figuras` | 0.1.0 | Teste |
-
-### 11.2. Instância do PROJETO_DE_MESTRADO
-
-O projeto Overleaf único `PROJETO_DE_MESTRADO` reúne todos os documentos do mestrado, com um `refs.bib` comum na raiz. A pasta `03_PROJETO_DE_MESTRADO` do Drive é a raiz da instância e espelha a raiz do Overleaf:
-
-```text
-03_PROJETO_DE_MESTRADO/            (Drive)          PROJETO_DE_MESTRADO (Overleaf)
-├── 01_REFERENCIAS/ ... 05_CODIGOS/  só no Drive
-├── 06_OUTPUTS/                      mesma pasta      06_OUTPUTS/  (figuras da raiz)
-│   ├── 00_BACKUP/                   só no Drive
-│   └── 99_OPERACIONAL/              só no Drive
-├── 07_QUALIFICACAO_ETAPA1/          .tex + 00_ACOMPANHAMENTO (só no Drive)
-├── 08_QUALIFICACAO_ETAPA2/          .tex, apresentacao/, divulgacao/ + 00_ACOMPANHAMENTO
-├── 09_ARTIGO_DIS/
-├── 10_DISSERTACAO/
-├── 99_ARQUIVO/                      só no Drive (manifesto e LEIA_ME)
-├── refs.bib, latexmkrc, logos
-├── sincronizar.py
-└── .pipeline/projeto.toml
-```
-
-Configuração em uso (trecho de `projeto.toml`):
-
-```toml
-[projeto]
-arquivo_principal = "08_QUALIFICACAO_ETAPA2/main_Relatorio_QUALI2.tex"
-
-[drive]
-pasta_outputs = "01_ESTUDOS/05_OCEANOGRAFIA/02_MESTRADO/03_PROJETO_DE_MESTRADO/06_OUTPUTS"
-
-[sincronizacao]
-destino_outputs = "06_OUTPUTS"
-modo = "incremental"
-recursivo = false
-
-[publicacao]
-origem = "06_OUTPUTS"
-excluir = [".pipeline", "README.md", ".gitignore", "LICENSE", "sincronizar.py"]
-```
-
-Todos os mains enxergam a pasta comum pelo `\graphicspath` (`{06_OUTPUTS/}` mais `{../06_OUTPUTS/}` ou `{../../06_OUTPUTS/}`, conforme a profundidade do main). Uma figura usada em mais de um documento existe uma única vez. Os nomes das figuras seguem os prefixos dos códigos (`00_` a `08_`); o bloco `9x` é reservado às figuras de documentos entregues e nunca é gerado por código (`90_Q1_` para a Qualificação I, `91_DIVQ2_` para o banner de divulgação da Qualificação II).
-
-Fluxo cotidiano: o código mestre grava a figura na raiz de `06_OUTPUTS`; na raiz do projeto, `python3 sincronizar.py` publica a figura no Overleaf; todos os documentos passam a compilar com a versão nova.
 
 # Tutorial de uso
 
@@ -734,7 +673,7 @@ rclone copyto ~/projetos/overleaf-drive-sync/src/overleaf_drive_sync/overleaf_gi
 rclone lsjson --hash "gdrive:CAMINHO/DA/PASTA_RAIZ/.pipeline/overleaf_drive_sync/overleaf_git.py"
 ```
 
-O `sincronizar.py` da raiz vem de `templates/sincronizar.py`. Em 26/11/2026 a instância do `PROJETO_DE_MESTRADO` foi atualizada para a v0.1.4 por um script que faz esse envio, confere o MD5 de cada arquivo e guarda os originais em `~/Downloads/ORGANIZACAO_DRIVE`.
+O `sincronizar.py` da raiz vem de `templates/sincronizar.py`.
 
 ## 22. Diagnóstico de problemas
 
@@ -776,24 +715,7 @@ O `sincronizar.py` da raiz vem de `templates/sincronizar.py`. Em 26/11/2026 a in
 10. Use `git pull --ff-only` para evitar merges implícitos na atualização do template.
 11. Não edite manualmente a pasta de outputs no Overleaf; ela é alimentada pelo Drive.
 
-## 24. Limpeza e itens temporários
-
-Durante o desenvolvimento foram usados diretórios e arquivos descartáveis. A remoção deve ser feita somente depois de conferir os caminhos. Entre os candidatos registrados estavam:
-
-```text
-~/GoogleDrive/01_TEMPLATE_PROJETOS/00_OUTPUT_TESTE_EXTREMO
-~/GoogleDrive/01_TEMPLATE_PROJETOS/02_TESTE_GERADO
-/tmp/main.aux
-/tmp/main.log
-/tmp/main.pdf
-/tmp/configuracao.py
-/tmp/test_configuracao.py
-/tmp/README.md
-```
-
-O projeto de teste no Overleaf também pode ser movido para a lixeira quando não for mais necessário. Este relatório não pressupõe que essa limpeza tenha sido executada.
-
-## 25. Limitações atuais e próximos passos
+## 24. Limitações atuais e próximos passos
 
 - A criação inicial do projeto no Overleaf ainda requer upload manual do ZIP.
 - O modo de sincronização é incremental, não espelho; exclusões não são propagadas.
@@ -801,7 +723,6 @@ O projeto de teste no Overleaf também pode ser movido para a lixeira quando nã
 - O assistente `criar_projeto.py` ainda não pergunta pelo modo "outputs no próprio projeto"; a configuração é ajustada no `projeto.toml`.
 - O programa ainda não oferece uma interface gráfica.
 - Não há integração automática com GitHub Actions, pois o fluxo principal depende do Drive e do Overleaf autenticados.
-- As instâncias ARTIGO_DIS (antiga) e TESTE_Overleaf_Drive_Sync permanecem na v0.1.0.
 - Não há tags nem releases publicadas no GitHub.
 
 Melhorias possíveis:
@@ -816,7 +737,7 @@ Melhorias possíveis:
 8. documentação específica para macOS (Windows documentado na v0.1.1);
 9. pacote instalável pelo `pip`, com os comandos de terminal registrados como pontos de entrada (na v0.1.5 eles são atalhos do shell).
 
-## 26. Conclusão
+## 25. Conclusão
 
 O protótipo manual foi transformado em um sistema modular, testado e reutilizável. A solução preserva as características centrais solicitadas: escolha livre da pasta de outputs, cópia integral ou só do primeiro nível, funcionamento em diferentes computadores, configuração interativa, segurança do token, clone temporário e atualização automática do Overleaf.
 
