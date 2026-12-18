@@ -47,7 +47,7 @@ O programa utiliza somente a biblioteca padrão do Python.
 
 Clone o repositório fora do Drive montado por Rclone:
 
-    git clone https://github.com/Diass99/overleaf-drive-sync-template.git
+    git clone https://github.com/diasvinicius99/overleaf-drive-sync-template.git
     cd overleaf-drive-sync-template
 
 ## Criar um projeto

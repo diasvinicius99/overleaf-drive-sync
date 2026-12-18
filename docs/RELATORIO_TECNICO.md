@@ -3,7 +3,7 @@
 **Autor:** Vinícius José Dias  
 **Primeira consolidação:** 15 de outubro de 2026 (v0.1.0)  
 **Atualização:** 2 de dezembro de 2026 (v0.1.5)  
-**Repositório público:** https://github.com/Diass99/overleaf-drive-sync-template  
+**Repositório público:** https://github.com/diasvinicius99/overleaf-drive-sync-template  
 **Licença:** MIT
 
 ## Histórico de versões
@@ -35,7 +35,7 @@ O sistema foi criado para resolver um fluxo de duas etapas:
 
 A principal precaução arquitetural é impedir que uma cópia antiga de um `.tex`, armazenada no Drive, sobrescreva uma edição recente feita no Overleaf. Para isso, cada sincronização começa clonando o estado mais recente do Overleaf. Os arquivos remotos são usados para atualizar a cópia de segurança no Drive, enquanto somente a árvore de outputs configurada é enviada de volta ao Overleaf.
 
-O resultado foi publicado como o repositório público **`Diass99/overleaf-drive-sync-template`**. A versão inicial `0.1.0` tinha 20 testes automatizados e validação prática em um projeto real do Overleaf. A versão vigente, `0.1.4` (26/11/2026), acrescenta o modo em que a pasta de outputs do Drive e a pasta de figuras do Overleaf são a mesma pasta, com o mesmo nome nos dois lados, e eleva a suíte a 26 testes. Esse modo está em uso no projeto `PROJETO_DE_MESTRADO` (Seção 11.2).
+O resultado foi publicado como o repositório público **`diasvinicius99/overleaf-drive-sync-template`**. A versão inicial `0.1.0` tinha 20 testes automatizados e validação prática em um projeto real do Overleaf. A versão vigente, `0.1.4` (26/11/2026), acrescenta o modo em que a pasta de outputs do Drive e a pasta de figuras do Overleaf são a mesma pasta, com o mesmo nome nos dois lados, e eleva a suíte a 26 testes. Esse modo está em uso no projeto `PROJETO_DE_MESTRADO` (Seção 11.2).
 
 ## 2. Objetivo e requisitos definidos
 
@@ -300,7 +300,7 @@ O token usado no primeiro protótipo, caso tenha sido exposto em código, histó
 
 O GitHub não aceita senha da conta em operações Git por HTTPS. O primeiro push foi autenticado com um Personal Access Token válido. Esse token serviu apenas como senha temporária e não foi armazenado no projeto.
 
-Desde outubro de 2026, a autenticação no Linux é feita pelo GitHub CLI (`gh`), autenticado como Diass99, e no Windows pelo Git Credential Manager. Um PAT colado no terminal deve ser revogado quando não for mais necessário.
+Desde outubro de 2026, a autenticação no Linux é feita pelo GitHub CLI (`gh`), autenticado como diasvinicius99, e no Windows pelo Git Credential Manager. Um PAT colado no terminal deve ser revogado quando não for mais necessário.
 
 ### 9.3. Credencial do Overleaf em cache
 
@@ -377,7 +377,7 @@ O template foi copiado para um clone operacional fora do Drive:
 
 O repositório foi inicializado na branch `main`, validado, testado e publicado em:
 
-**https://github.com/Diass99/overleaf-drive-sync-template**
+**https://github.com/diasvinicius99/overleaf-drive-sync-template**
 
 Primeiro commit:
 
@@ -477,7 +477,7 @@ Clone o código em armazenamento local, fora do Drive montado:
 ```bash
 mkdir -p ~/projetos
 cd ~/projetos
-git clone https://github.com/Diass99/overleaf-drive-sync-template.git
+git clone https://github.com/diasvinicius99/overleaf-drive-sync-template.git
 cd overleaf-drive-sync-template
 ```
 
@@ -495,7 +495,7 @@ Validado em 21/10/2026 com Git para Windows, Python (`py`) e Google Drive para D
 
 ```powershell
 cd $env:USERPROFILE
-git clone https://github.com/Diass99/overleaf-drive-sync-template
+git clone https://github.com/diasvinicius99/overleaf-drive-sync-template
 cd overleaf-drive-sync-template
 $env:GOOGLE_DRIVE_ROOT = "G:\Meu Drive"
 $env:GCM_INTERACTIVE = "never"
@@ -684,7 +684,7 @@ repo = Path('/content/overleaf-drive-sync-template')
 if not (repo / '.git').is_dir():
     subprocess.run([
         'git', 'clone',
-        'https://github.com/Diass99/overleaf-drive-sync-template.git',
+        'https://github.com/diasvinicius99/overleaf-drive-sync-template.git',
         str(repo),
     ], check=True)
 else:
