@@ -3,7 +3,7 @@
 **Autor:** Vinícius José Dias  
 **Primeira consolidação:** 15 de outubro de 2026 (v0.1.0)  
 **Atualização:** 2 de dezembro de 2026 (v0.1.5)  
-**Repositório público:** https://github.com/diasvinicius99/overleaf-drive-sync-template  
+**Repositório público:** https://github.com/diasvinicius99/overleaf-drive-sync  
 **Licença:** MIT
 
 ## Histórico de versões
@@ -35,7 +35,7 @@ O sistema foi criado para resolver um fluxo de duas etapas:
 
 A principal precaução arquitetural é impedir que uma cópia antiga de um `.tex`, armazenada no Drive, sobrescreva uma edição recente feita no Overleaf. Para isso, cada sincronização começa clonando o estado mais recente do Overleaf. Os arquivos remotos são usados para atualizar a cópia de segurança no Drive, enquanto somente a árvore de outputs configurada é enviada de volta ao Overleaf.
 
-O resultado foi publicado como o repositório público **`diasvinicius99/overleaf-drive-sync-template`**. A versão inicial `0.1.0` tinha 20 testes automatizados e validação prática em um projeto real do Overleaf. A `0.1.4` (26/11/2026) acrescentou o modo em que a pasta de outputs do Drive e a pasta de figuras do Overleaf são a mesma pasta, com o mesmo nome nos dois lados, com 26 testes. A versão vigente, `0.1.5` (02/12/2026), acrescenta os comandos de terminal `sync_overleaf` e `patch_overleaf` e eleva a suíte a 34 testes. Esse modo está em uso no projeto `PROJETO_DE_MESTRADO` (Seção 11.2).
+O resultado foi publicado como o repositório público **`diasvinicius99/overleaf-drive-sync`**. A versão inicial `0.1.0` tinha 20 testes automatizados e validação prática em um projeto real do Overleaf. A `0.1.4` (26/11/2026) acrescentou o modo em que a pasta de outputs do Drive e a pasta de figuras do Overleaf são a mesma pasta, com o mesmo nome nos dois lados, com 26 testes. A versão vigente, `0.1.5` (02/12/2026), acrescenta os comandos de terminal `sync_overleaf` e `patch_overleaf` e eleva a suíte a 34 testes. Esse modo está em uso no projeto `PROJETO_DE_MESTRADO` (Seção 11.2).
 
 ## 2. Objetivo e requisitos definidos
 
@@ -109,7 +109,7 @@ Esse desenho elimina a disputa entre duas cópias do texto e mantém a operaçã
 ## 5. Estrutura do repositório
 
 ```text
-overleaf-drive-sync-template/
+overleaf-drive-sync/
 ├── criar_projeto.py
 ├── comandos.py
 ├── instalar_comandos.py
@@ -372,12 +372,12 @@ Em 26/11/2026, a simulação e a execução real na raiz `03_PROJETO_DE_MESTRADO
 O template foi copiado para um clone operacional fora do Drive:
 
 ```text
-~/projetos/overleaf-drive-sync-template
+~/projetos/overleaf-drive-sync
 ```
 
 O repositório foi inicializado na branch `main`, validado, testado e publicado em:
 
-**https://github.com/diasvinicius99/overleaf-drive-sync-template**
+**https://github.com/diasvinicius99/overleaf-drive-sync**
 
 Primeiro commit:
 
@@ -477,8 +477,8 @@ Clone o código em armazenamento local, fora do Drive montado:
 ```bash
 mkdir -p ~/projetos
 cd ~/projetos
-git clone https://github.com/diasvinicius99/overleaf-drive-sync-template.git
-cd overleaf-drive-sync-template
+git clone https://github.com/diasvinicius99/overleaf-drive-sync.git
+cd overleaf-drive-sync
 ```
 
 Valide a instalação:
@@ -495,8 +495,8 @@ Validado em 21/10/2026 com Git para Windows, Python (`py`) e Google Drive para D
 
 ```powershell
 cd $env:USERPROFILE
-git clone https://github.com/diasvinicius99/overleaf-drive-sync-template
-cd overleaf-drive-sync-template
+git clone https://github.com/diasvinicius99/overleaf-drive-sync
+cd overleaf-drive-sync
 $env:GOOGLE_DRIVE_ROOT = "G:\Meu Drive"
 $env:GCM_INTERACTIVE = "never"
 py criar_projeto.py
@@ -679,12 +679,12 @@ drive.mount('/content/drive')
 from pathlib import Path
 import subprocess
 
-repo = Path('/content/overleaf-drive-sync-template')
+repo = Path('/content/overleaf-drive-sync')
 
 if not (repo / '.git').is_dir():
     subprocess.run([
         'git', 'clone',
-        'https://github.com/diasvinicius99/overleaf-drive-sync-template.git',
+        'https://github.com/diasvinicius99/overleaf-drive-sync.git',
         str(repo),
     ], check=True)
 else:
@@ -696,7 +696,7 @@ else:
 ### 20.3. Criar novo projeto pelo Colab
 
 ```python
-%run /content/overleaf-drive-sync-template/criar_projeto.py
+%run /content/overleaf-drive-sync/criar_projeto.py
 ```
 
 Responda às perguntas. A raiz normal do Drive será `/content/drive/MyDrive`.
@@ -720,7 +720,7 @@ O executável tenta obter `OVERLEAF_GIT_TOKEN` automaticamente por `google.colab
 No clone operacional:
 
 ```bash
-cd ~/projetos/overleaf-drive-sync-template
+cd ~/projetos/overleaf-drive-sync
 git pull --ff-only
 PYTHONPATH=src python3 -m unittest discover -s tests -q
 ```
@@ -730,7 +730,7 @@ O código já instalado em projetos antigos é uma cópia autônoma. Uma atualiz
 Atualização de uma instância no Linux, preservando `projeto.toml`: enviar cada arquivo com `rclone copyto` a partir do clone local e conferir o MD5 (Seção 8.4). Exemplo para um arquivo:
 
 ```bash
-rclone copyto ~/projetos/overleaf-drive-sync-template/src/overleaf_drive_sync/overleaf_git.py "gdrive:CAMINHO/DA/PASTA_RAIZ/.pipeline/overleaf_drive_sync/overleaf_git.py"
+rclone copyto ~/projetos/overleaf-drive-sync/src/overleaf_drive_sync/overleaf_git.py "gdrive:CAMINHO/DA/PASTA_RAIZ/.pipeline/overleaf_drive_sync/overleaf_git.py"
 rclone lsjson --hash "gdrive:CAMINHO/DA/PASTA_RAIZ/.pipeline/overleaf_drive_sync/overleaf_git.py"
 ```
 
