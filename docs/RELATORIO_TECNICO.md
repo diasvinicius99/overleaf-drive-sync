@@ -372,7 +372,7 @@ Em 26/11/2026, a simulação e a execução real na raiz `03_PROJETO_DE_MESTRADO
 O template foi copiado para um clone operacional fora do Drive:
 
 ```text
-/home/vinicius/projetos/overleaf-drive-sync-template
+~/projetos/overleaf-drive-sync-template
 ```
 
 O repositório foi inicializado na branch `main`, validado, testado e publicado em:
@@ -390,7 +390,7 @@ Commits posteriores publicaram a v0.1.1 (`877b0bc` e `2618a5f`, 21/10/2026), a v
 A cópia histórica do template no Drive permaneceu separada, sem repositório `.git` operacional:
 
 ```text
-/home/vinicius/GoogleDrive/01_TEMPLATE_PROJETOS/01_MODELO_OVERLEAF_AUTOMATIZADO
+~/GoogleDrive/01_TEMPLATE_PROJETOS/01_MODELO_OVERLEAF_AUTOMATIZADO
 ```
 
 Daqui em diante, o GitHub e o clone local devem ser tratados como fonte oficial do código da automação.
@@ -781,8 +781,8 @@ O `sincronizar.py` da raiz vem de `templates/sincronizar.py`. Em 26/11/2026 a in
 Durante o desenvolvimento foram usados diretórios e arquivos descartáveis. A remoção deve ser feita somente depois de conferir os caminhos. Entre os candidatos registrados estavam:
 
 ```text
-/home/vinicius/GoogleDrive/01_TEMPLATE_PROJETOS/00_OUTPUT_TESTE_EXTREMO
-/home/vinicius/GoogleDrive/01_TEMPLATE_PROJETOS/02_TESTE_GERADO
+~/GoogleDrive/01_TEMPLATE_PROJETOS/00_OUTPUT_TESTE_EXTREMO
+~/GoogleDrive/01_TEMPLATE_PROJETOS/02_TESTE_GERADO
 /tmp/main.aux
 /tmp/main.log
 /tmp/main.pdf
