@@ -27,11 +27,28 @@ def pdf_com(texto: str, comprimido: bool = True) -> bytes:
     return b"%PDF-1.5\n1 0 obj\nstream\n" + (zlib.compress(corpo) if comprimido else corpo) + b"\nendstream\n"
 
 
+class RelogioFalso:
+    """Substitui o modulo time: sleep so avanca o relogio."""
+
+    def __init__(self):
+        self.agora, self.esperas = 0.0, []
+
+    def monotonic(self):
+        return self.agora
+
+    def sleep(self, segundos):
+        self.esperas.append(segundos)
+        self.agora += segundos
+
+
 class ServidorFalso:
     """Imita em memoria a parte da API usada pelo comando."""
 
     def __init__(self):
         self.pedidos = []
+        self.prazos = {}
+        self.falhas = {}       # (metodo, fim do caminho) -> lista de erros, um por pedido; None deixa passar
+        self.executa_e_falha = set()        # chaves em que o pedido e executado antes do erro
         self.rascunho = None
         self.extras = []
         self.publicado = {
@@ -46,13 +63,27 @@ class ServidorFalso:
     def criar(self):
         meta = json.loads(json.dumps(self.publicado["metadata"]))
         meta["prereserve_doi"] = {"doi": DOI, "recid": NOVO}
-        self.rascunho = {"id": NOVO, "submitted": False, "conceptrecid": "99", "metadata": meta,
+        self.rascunho = {"id": NOVO, "submitted": False, "state": "unsubmitted", "conceptrecid": "99", "metadata": meta,
                          "files": [dict(f) for f in self.publicado["files"]],
                          "links": {"bucket": f"{pz.BASE}/api/files/balde"}}
 
-    def __call__(self, req):
+    def __call__(self, req, timeout):
         metodo, caminho = req.get_method(), req.full_url.removeprefix(pz.BASE)
         self.pedidos.append((metodo, caminho))
+        self.prazos[metodo, caminho] = timeout
+        for (m, fim), erros in self.falhas.items():
+            if m == metodo and caminho.endswith(fim) and erros:
+                erro = erros.pop(0)
+                if erro is None:
+                    break
+                if (m, fim) in self.executa_e_falha:
+                    self.responder(req, metodo, caminho)
+                if isinstance(erro, int):
+                    raise urllib.error.HTTPError(req.full_url, erro, "lento", {}, io.BytesIO(b"<html>lento</html>"))
+                raise erro
+        return self.responder(req, metodo, caminho)
+
+    def responder(self, req, metodo, caminho):
         dep = "/api/deposit/depositions"
         if (metodo, caminho) == ("GET", f"/api/records/{RID}"):
             meta = {**self.publicado["metadata"], "resource_type": {"type": "lesson"}}
@@ -82,7 +113,7 @@ class ServidorFalso:
             self.rascunho["metadata"] = {**self.enviado, "prereserve_doi": {"doi": DOI, "recid": NOVO}}
             r = self.rascunho
         elif (metodo, caminho) == ("POST", f"{dep}/{NOVO}/actions/publish"):
-            self.rascunho["submitted"] = True
+            self.rascunho.update(submitted=True, state="done")
             r = self.rascunho
         else:
             raise urllib.error.HTTPError(req.full_url, 404, "nao encontrado", {}, io.BytesIO(b"rota desconhecida"))
@@ -107,6 +138,10 @@ class TestPublicarZenodo(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         comandos.salvar_registro({"LIVRO": "livro"})
+        self.relogio = RelogioFalso()
+        p = mock.patch.object(pz, "time", self.relogio)
+        p.start()
+        self.addCleanup(p.stop)
         self.zenodo = ServidorFalso()
         self.pdf = self.raiz / "livro.pdf"
 
@@ -278,6 +313,117 @@ class TestPublicarZenodo(unittest.TestCase):
         self.assertEqual(self.publicar(pz.CONFIRMACAO)[0], 1)
         self.assertFalse(self.publicou())
 
+    # lentidao do servidor
+    PUBLISH, ESTADO = ("POST", "/actions/publish"), ("GET", f"/depositions/{NOVO}")
+
+    def publicar_lento(self, erro, estados=(), executa=False):
+        """Publica com erro no publish; estados: erros das consultas seguintes ao estado."""
+        self.zenodo = ServidorFalso()
+        self.relogio.esperas.clear()
+        self.preparar()
+        self.zenodo.falhas[self.PUBLISH] = [erro]
+        if executa:
+            self.zenodo.executa_e_falha.add(self.PUBLISH)
+        self.zenodo.falhas[self.ESTADO] = [None, *estados]      # a primeira leitura e a conferencia do rascunho
+        codigo, saida = self.publicar(pz.CONFIRMACAO)
+        self.assertEqual(sum(p[1].endswith("/publish") for p in self.zenodo.pedidos), 1, "publish repetido")
+        return codigo, saida
+
+    def test_publish_sem_resposta_mas_aceito(self):
+        for erro in (502, 503, 504, TimeoutError("lento"), urllib.error.URLError(TimeoutError("lento")),
+                     ConnectionResetError("fechada")):
+            with self.subTest(erro=erro):
+                codigo, saida = self.publicar_lento(erro, estados=[504, TimeoutError("lento")], executa=True)
+                self.assertEqual(codigo, 0, saida)
+                self.assertEqual(self.relogio.esperas, [60, 60, 60])
+                self.assertIn(f"OK {pz.BASE}/records/{NOVO} | DOI {DOI}", saida)
+
+    def test_publish_concluido_depois_de_algum_tempo(self):
+        consultas = []
+        original = ServidorFalso.responder
+
+        def responder(servidor, req, metodo, caminho):
+            if (metodo, caminho) == ("GET", f"/api/deposit/depositions/{NOVO}") and self.relogio.esperas:
+                consultas.append(caminho)
+                if len(consultas) == 5:
+                    servidor.rascunho.update(submitted=True, state="done")
+            return original(servidor, req, metodo, caminho)
+
+        with mock.patch.object(ServidorFalso, "responder", responder):
+            codigo, saida = self.publicar_lento(504)
+        self.assertEqual(codigo, 0, saida)
+        self.assertEqual((self.relogio.esperas, saida.count("estado: unsubmitted")), ([60] * 5, 4))
+
+    def test_publish_nunca_concluido_para_sem_repetir(self):
+        codigo, saida = self.publicar_lento(504)
+        self.assertEqual(codigo, 1)
+        self.assertEqual(self.relogio.esperas, [60] * 30)
+        self.assertIn("ultimo estado lido: unsubmitted. O pedido nao foi repetido", saida)
+        self.assertNotIn("CONCLUIDO", saida)
+
+    def test_publish_com_estado_ilegivel_ate_o_fim(self):
+        codigo, saida = self.publicar_lento(504, estados=[504] * 30)
+        self.assertEqual(codigo, 1)
+        self.assertIn("ultimo estado lido: nenhum", saida)
+
+    def test_publish_recusado_falha_sem_consultar(self):
+        codigo, saida = self.publicar_lento(400)
+        self.assertEqual((codigo, self.relogio.esperas), (1, []))
+        self.assertIn("HTTP 400", saida)
+
+    def test_demais_chamadas_tentam_mais_tres_vezes(self):
+        leitura = ("GET", f"/api/records/{RID}")
+        self.zenodo.falhas[leitura] = [504, 503, TimeoutError("lento")]
+        self.assertEqual(self.rodar("--simular")[0], 0)
+        self.assertEqual(self.relogio.esperas, [30, 60, 120])
+        self.relogio.esperas.clear()
+        self.zenodo.falhas[leitura] = [504] * 5
+        self.assertEqual(self.rodar("--simular")[0], 1)
+        self.assertEqual((self.relogio.esperas, len(self.zenodo.falhas[leitura])), ([30, 60, 120], 1))
+
+    def test_erro_definitivo_nao_e_repetido(self):
+        self.zenodo.falhas["GET", f"/api/records/{RID}"] = [403]
+        self.assertEqual(self.rodar("--simular")[0], 1)
+        self.assertEqual(self.relogio.esperas, [])
+
+    def test_escritas_sem_resposta_nao_se_duplicam(self):
+        nova, remocao = ("POST", "/actions/newversion"), ("DELETE", "/files/f1")
+        for executa in (True, False):
+            with self.subTest(executa=executa):
+                self.zenodo = ServidorFalso()
+                self.pdf.write_bytes(pdf_com(DOI))
+                for chave in (nova, remocao, ("PUT", "/livro.pdf"), ("PUT", f"/{NOVO}")):
+                    self.zenodo.falhas[chave] = [504]
+                self.zenodo.executa_e_falha = {nova, remocao} if executa else set()
+                codigo, saida = self.rodar("--rascunho")
+                self.assertEqual(codigo, 0, saida)
+                for metodo, fim in (nova, remocao):
+                    self.assertEqual(sum(m == metodo and c.endswith(fim) for m, c in self.zenodo.pedidos),
+                                     1 if executa else 2)
+                self.assertEqual([f["filename"] for f in self.zenodo.rascunho["files"]], ["dados.csv", "livro.pdf"])
+
+    def test_timeout_padrao_e_configurado(self):
+        for linha, esperado in (("", 300), ("timeout = 900\n", 900)):
+            self.zenodo = ServidorFalso()
+            self.escrever_toml()
+            self.toml.write_text(self.toml.read_text(encoding="utf-8") + linha, encoding="utf-8")
+            self.preparar()
+            self.assertEqual(self.publicar(pz.CONFIRMACAO)[0], 0)
+            prazos = {c.rsplit("/", 1)[1]: t for (_, c), t in self.zenodo.prazos.items()}
+            self.assertEqual((prazos["livro.pdf"], prazos["publish"]), (esperado, esperado))
+
+    def test_simular_com_pdf_ja_enviado_mostra_so_manter(self):
+        self.preparar()
+        saida = self.rodar("--simular")[1]
+        self.assertIn("MANTER   livro.pdf", saida)
+        self.assertNotIn("ENVIAR", saida)
+        self.assertNotIn("REMOVER", saida)
+        self.pdf.write_bytes(pdf_com(DOI + " revisto"))
+        saida = self.rodar("--simular")[1]
+        self.assertIn("REMOVER  livro.pdf", saida)
+        self.assertIn("ENVIAR   livro.pdf", saida)
+        self.assertNotIn("MANTER", saida)
+
     # partes
     def test_pdf_contem_distingue_doi_mais_longo(self):
         for comprimido in (True, False):
@@ -299,7 +445,8 @@ class TestPublicarZenodo(unittest.TestCase):
     def test_configuracao_invalida(self):
         for texto in ('record_id = "100"\n', 'record_id = 100\ndata = "30/12/2026"\n',
                       'record_id = 100\npdf = "../fora.pdf"\n', 'record_id = 100\npalavras_chave = "a"\n',
-                      'record_id = 100\nreferencias = "a"\n', 'record_id = 100\nreferencias = [""]\n'):
+                      'record_id = 100\nreferencias = "a"\n', 'record_id = 100\nreferencias = [""]\n',
+                      'record_id = 100\ntimeout = 0\n', 'record_id = 100\ntimeout = "300"\n'):
             self.escrever_toml(texto)
             self.assertEqual(self.rodar("--simular")[0], 1)
         self.assertEqual(self.zenodo.pedidos, [])

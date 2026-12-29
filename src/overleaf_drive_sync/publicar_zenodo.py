@@ -17,6 +17,10 @@ Secao do .pipeline/projeto.toml (somente record_id e exigido para reservar o DOI
     palavras_chave = ["a", "b"]           opcional; sem ela, ficam as da versao anterior
     titulo = "Livro"                      opcional; sem ele, fica o da versao anterior
     referencias = []                      opcional; sem ela, ficam as da versao anterior; [] esvazia o campo
+    timeout = 300                         opcional; segundos de espera no envio do PDF e na publicacao
+
+Lentidao do Zenodo: em 502, 503, 504 ou timeout, leituras, rascunho e metadados sao repetidos ate 3 vezes
+(30, 60 e 120 s). A publicacao nunca e repetida: o estado do deposito e consultado a cada 60 s por ate 30 min.
 
 O token vem somente da variavel ZENODO_TOKEN (escopos deposit:write e deposit:actions) e nunca e gravado.
 """
@@ -26,10 +30,12 @@ import argparse
 import datetime
 import hashlib
 import html
+import http.client
 import json
 import os
 import re
 import sys
+import time
 import tomllib
 import urllib.error
 import urllib.parse
@@ -45,9 +51,20 @@ AGENTE = "overleaf-drive-sync"
 CONFIRMACAO = "PUBLICAR"
 TIPO = {"upload_type": "publication", "publication_type": "book"}
 
+TIMEOUT = 120                     # s; leituras, rascunho e metadados
+TIMEOUT_ENVIO = 300               # s; envio do PDF e publicacao; configuravel em [zenodo].timeout
+ESPERAS = (30, 60, 120)           # s; antes de cada nova tentativa
+HTTP_TEMPORARIOS = (502, 503, 504)
+CONSULTA_INTERVALO = 60           # s; entre consultas ao estado depois de publicacao sem resposta
+CONSULTA_LIMITE = 30 * 60         # s
+
 
 class ErroZenodo(RuntimeError):
     """Resposta de erro da API ou resposta fora do esperado."""
+
+
+class ErroTemporario(ErroZenodo):
+    """Servidor lento (502, 503, 504, timeout ou conexao interrompida): o pedido pode ter sido executado."""
 
 
 # ---------------------------------------------------------------- cliente
@@ -66,19 +83,37 @@ def _origem(url: str) -> tuple[str, str]:
     return partes.scheme, partes.netloc
 
 
-def _abrir(req: urllib.request.Request) -> bytes:
+def _abrir(req: urllib.request.Request, timeout: float) -> bytes:
     abridor = urllib.request.build_opener(_Redirecionamento)
-    with abridor.open(req, timeout=120) as resposta:
+    with abridor.open(req, timeout=timeout) as resposta:
         return resposta.read()
 
 
 class Zenodo:
-    def __init__(self, token: str = "", somente_leitura: bool = False, abrir=None) -> None:
+    def __init__(self, token: str = "", somente_leitura: bool = False, abrir=None,
+                 timeout: float = TIMEOUT_ENVIO) -> None:
         self._token = token
+        self._timeout_envio = timeout
         self.somente_leitura = somente_leitura
         self._abrir = abrir or _abrir
 
-    def pedir(self, metodo: str, caminho: str, corpo: dict | None = None, dados: bytes | None = None):
+    def pedir(self, metodo: str, caminho: str, corpo: dict | None = None, dados: bytes | None = None,
+              timeout: float = TIMEOUT, esperas: tuple = ESPERAS):
+        """Faz o pedido e o repete, depois de cada espera, se o servidor estiver lento."""
+        for espera in esperas:
+            try:
+                return self._pedir(metodo, caminho, corpo, dados, timeout)
+            except ErroTemporario as erro:
+                self._aguardar(erro, espera)
+        return self._pedir(metodo, caminho, corpo, dados, timeout)
+
+    @staticmethod
+    def _aguardar(erro: ErroTemporario, espera: float) -> None:
+        info(f"{erro}")
+        info(f"Zenodo lento: nova tentativa em {espera} s")
+        time.sleep(espera)
+
+    def _pedir(self, metodo: str, caminho: str, corpo: dict | None, dados: bytes | None, timeout: float):
         if self.somente_leitura and metodo != "GET":
             raise ErroZenodo(f"{metodo} bloqueado: a simulacao so faz leituras")
         url = caminho if "://" in caminho else BASE + caminho
@@ -94,20 +129,30 @@ class Zenodo:
             cabecalhos["Content-Type"] = "application/octet-stream"
         req = urllib.request.Request(url, data=dados, headers=cabecalhos, method=metodo)
         try:
-            resposta = self._abrir(req)
+            resposta = self._abrir(req, timeout)
         except urllib.error.HTTPError as erro:
-            detalhe = erro.read().decode(errors="replace")[:600]
-            raise ErroZenodo(f"HTTP {erro.code} em {metodo} {urllib.parse.urlsplit(url).path}: {detalhe}") from None
-        except (urllib.error.URLError, TimeoutError) as erro:
-            raise ErroZenodo(f"rede indisponivel em {metodo} {urllib.parse.urlsplit(url).path}: {erro}") from None
+            onde = f"HTTP {erro.code} em {metodo} {urllib.parse.urlsplit(url).path}"
+            if erro.code in HTTP_TEMPORARIOS:
+                raise ErroTemporario(onde) from None
+            raise ErroZenodo(f"{onde}: {erro.read().decode(errors='replace')[:600]}") from None
+        except (OSError, http.client.HTTPException) as erro:
+            # URLError com DNS ou conexao recusada: o pedido nao chegou ao servidor
+            causa = erro.reason if isinstance(erro, urllib.error.URLError) else erro
+            onde = f"{metodo} {urllib.parse.urlsplit(url).path}"
+            if isinstance(causa, TimeoutError):
+                raise ErroTemporario(f"sem resposta em {timeout:g} s em {onde}") from None
+            if isinstance(causa, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError,
+                                  http.client.HTTPException)):
+                raise ErroTemporario(f"conexao interrompida em {onde}: {causa!r}") from None
+            raise ErroZenodo(f"rede indisponivel em {onde}: {erro}") from None
         return json.loads(resposta) if resposta.strip() else {}
 
     # leituras
     def registro_publico(self, rid: int) -> dict:
         return self.pedir("GET", f"/api/records/{rid}")
 
-    def deposito(self, rid: int) -> dict:
-        return self.pedir("GET", f"/api/deposit/depositions/{rid}")
+    def deposito(self, rid: int, **opcoes) -> dict:
+        return self.pedir("GET", f"/api/deposit/depositions/{rid}", **opcoes)
 
     def _rascunho_de(self, deposito: dict, rid: int) -> dict | None:
         """Rascunho apontado por links.latest_draft na resposta de newversion."""
@@ -135,17 +180,35 @@ class Zenodo:
 
     # escritas
     def nova_versao(self, rid: int) -> dict:
-        original = self.pedir("POST", f"/api/deposit/depositions/{rid}/actions/newversion")
+        for espera in (*ESPERAS, None):
+            try:
+                original = self.pedir("POST", f"/api/deposit/depositions/{rid}/actions/newversion", esperas=())
+                break
+            except ErroTemporario as erro:
+                if espera is None:
+                    raise
+                self._aguardar(erro, espera)
+                rascunho = self.rascunho_aberto(rid)     # o pedido sem resposta pode ter criado o rascunho
+                if rascunho:
+                    return rascunho
         rascunho = self._rascunho_de(original, rid)
         if rascunho is None:
             raise ErroZenodo("a resposta de newversion nao indicou o rascunho da nova versao")
         return rascunho
 
     def remover_arquivo(self, rascunho: dict, arquivo: dict) -> None:
-        self.pedir("DELETE", f"/api/deposit/depositions/{rascunho['id']}/files/{arquivo['id']}")
+        caminho = f"/api/deposit/depositions/{rascunho['id']}/files/{arquivo['id']}"
+        try:
+            self.pedir("DELETE", caminho, esperas=())
+        except ErroTemporario as erro:
+            self._aguardar(erro, ESPERAS[0])
+            # o pedido sem resposta pode ter removido o arquivo
+            if any(a.get("id") == arquivo["id"] for a in self.deposito(rascunho["id"]).get("files") or []):
+                self.pedir("DELETE", caminho, esperas=ESPERAS[1:])
 
     def enviar(self, rascunho: dict, nome: str, conteudo: bytes) -> None:
-        resposta = self.pedir("PUT", f"{rascunho['links']['bucket']}/{urllib.parse.quote(nome)}", dados=conteudo)
+        resposta = self.pedir("PUT", f"{rascunho['links']['bucket']}/{urllib.parse.quote(nome)}", dados=conteudo,
+                              timeout=self._timeout_envio)
         if _md5_remoto(resposta) != hashlib.md5(conteudo).hexdigest():
             raise ErroZenodo("o MD5 do arquivo enviado difere do local")
 
@@ -153,7 +216,9 @@ class Zenodo:
         return self.pedir("PUT", f"/api/deposit/depositions/{rascunho['id']}", corpo={"metadata": metadados})
 
     def publicar(self, rascunho: dict) -> dict:
-        return self.pedir("POST", f"/api/deposit/depositions/{rascunho['id']}/actions/publish")
+        """Um unico pedido: a publicacao e definitiva e nunca e repetida automaticamente."""
+        return self.pedir("POST", f"/api/deposit/depositions/{rascunho['id']}/actions/publish",
+                          timeout=self._timeout_envio, esperas=())
 
 
 # ---------------------------------------------------------------- configuracao e PDF
@@ -185,7 +250,11 @@ def ler_config(raiz: Path) -> dict:
     if referencias is not None and (not isinstance(referencias, list)
                                     or not all(isinstance(r, str) and r.strip() for r in referencias)):
         falha("[zenodo].referencias deve ser uma lista de textos")
+    timeout = cfg.get("timeout", TIMEOUT_ENVIO)
+    if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+        falha("[zenodo].timeout deve ser um inteiro positivo, em segundos")
     return {"record_id": rid, "pdf": pdf, "palavras_chave": chaves, "referencias": referencias,
+            "timeout": timeout,
             "titulo": str(cfg.get("titulo", "")).strip(), "versao": str(cfg.get("versao", "")).strip(),
             "data": data, "data_fixada": bool(cfg.get("data")), "descricao": str(cfg.get("descricao", "")).strip()}
 
@@ -309,7 +378,7 @@ def exigir_token() -> str:
 def simular(cfg: dict, abrir=None) -> None:
     total = 4
     token = ler_token()
-    api = Zenodo(token, somente_leitura=True, abrir=abrir)
+    api = Zenodo(token, somente_leitura=True, abrir=abrir, timeout=cfg["timeout"])
     rid = cfg["record_id"]
     etapa(1, total, f"registro {rid}")
     publico = api.registro_publico(rid)
@@ -338,12 +407,14 @@ def simular(cfg: dict, abrir=None) -> None:
     else:
         info(motivo)
     atuais = pdfs((rascunho or publico).get("files") or [])
+    mantido = False
     for arquivo in atuais:
         igual = conteudo is not None and _md5_remoto(arquivo) == hashlib.md5(conteudo).hexdigest() \
             and _nome(arquivo) == cfg["pdf"].name
+        mantido = mantido or igual
         quando = "" if conteudo is not None else " (quando o PDF estiver pronto)"
         info(f"MANTER   {_nome(arquivo)}" if igual else f"REMOVER  {_nome(arquivo)}{quando}")
-    if cfg["pdf"]:
+    if cfg["pdf"] and not mantido:
         info(f"ENVIAR   {cfg['pdf'].name}" + ("" if conteudo is not None else " (quando contiver o DOI)"))
 
     etapa(4, total, "metadados aplicados junto com o PDF")
@@ -353,7 +424,7 @@ def simular(cfg: dict, abrir=None) -> None:
 
 def rascunhar(cfg: dict, abrir=None) -> None:
     total = 4
-    api = Zenodo(exigir_token(), abrir=abrir)
+    api = Zenodo(exigir_token(), abrir=abrir, timeout=cfg["timeout"])
     rid = cfg["record_id"]
     etapa(1, total, f"rascunho da nova versao do registro {rid}")
     rascunho = api.rascunho_aberto(rid)
@@ -414,9 +485,32 @@ def conferir(rascunho: dict, cfg: dict, md5: str) -> list[str]:
     return problemas
 
 
+def aguardar_publicacao(api: Zenodo, rid: int) -> dict:
+    """Depois de publicacao sem resposta, consulta o estado do deposito ate done ou o fim do prazo."""
+    minutos = CONSULTA_LIMITE // 60
+    info(f"a publicacao pode ter sido aceita; consulta do estado a cada {CONSULTA_INTERVALO} s por ate {minutos} min")
+    estado = None
+    inicio = time.monotonic()
+    while time.monotonic() - inicio < CONSULTA_LIMITE:
+        time.sleep(CONSULTA_INTERVALO)
+        try:
+            deposito = api.deposito(rid, timeout=CONSULTA_INTERVALO, esperas=())
+        except ErroTemporario as erro:
+            info(f"estado nao lido: {erro}")
+            continue
+        estado = deposito.get("state")
+        info(f"estado: {estado}")
+        if estado == "done":
+            return deposito
+        if estado == "error":
+            break
+    falha(f"publicacao nao confirmada; ultimo estado lido: {estado or 'nenhum'}. O pedido nao foi repetido. "
+          f"Confira {BASE}/uploads/{rid} e rode --simular antes de decidir por novo --publicar")
+
+
 def publicar(cfg: dict, abrir=None) -> None:
     total = 3
-    api = Zenodo(exigir_token(), abrir=abrir)
+    api = Zenodo(exigir_token(), abrir=abrir, timeout=cfg["timeout"])
     exigir_metadados(cfg)
     etapa(1, total, "conferencia do rascunho")
     rascunho = api.rascunho_aberto(cfg["record_id"])
@@ -443,10 +537,15 @@ def publicar(cfg: dict, abrir=None) -> None:
         falha("confirmacao nao recebida")
 
     etapa(3, total, "publicacao")
-    publicado = api.publicar(rascunho)
-    if not publicado.get("submitted"):
-        falha("o Zenodo nao confirmou a publicacao; confira no site")
-    ok(f"{BASE}/records/{rascunho['id']}")
+    try:
+        publicado = api.publicar(rascunho)
+    except ErroTemporario as erro:
+        info(f"{erro}")
+        aguardar_publicacao(api, rascunho["id"])
+    else:
+        if not publicado.get("submitted"):
+            falha("o Zenodo nao confirmou a publicacao; confira no site")
+    ok(f"{BASE}/records/{rascunho['id']} | DOI {doi}")
     print(f"CONCLUIDO. DOI: https://doi.org/{doi}\n"
           f"Para a proxima versao, use record_id = {rascunho['id']} no projeto.toml.", flush=True)
 

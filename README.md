@@ -140,7 +140,10 @@ descricao = "<p>...</p>"
 palavras_chave = ["...", "..."]
 titulo = "..."
 referencias = ["..."]
+timeout = 300
 ```
+
+`timeout`, em segundos, vale para o envio do PDF e para a publicação (padrão: 300). Com o Zenodo lento (HTTP 502, 503, 504, timeout ou conexão interrompida), leituras, rascunho e metadados são tentados mais três vezes, após 30, 60 e 120 s. A publicação nunca é repetida: o comando consulta o estado do depósito a cada 60 s por até 30 min e, sem confirmação, para com aviso.
 
 O token é lido somente da variável `ZENODO_TOKEN` (escopos `deposit:write` e `deposit:actions`) e nunca é gravado.
 
@@ -360,7 +363,10 @@ descricao = "<p>...</p>"
 palavras_chave = ["...", "..."]
 titulo = "..."
 referencias = ["..."]
+timeout = 300
 ```
+
+`timeout`, in seconds, applies to the PDF upload and to publishing (default: 300). When Zenodo is slow (HTTP 502, 503, 504, timeout or dropped connection), reads, draft and metadata calls are retried up to three times, after 30, 60 and 120 s. Publishing is never retried: the command polls the deposit state every 60 s for up to 30 min and stops with a warning if there is no confirmation.
 
 The token is read only from the `ZENODO_TOKEN` variable (scopes `deposit:write` and `deposit:actions`) and is never stored.
 
