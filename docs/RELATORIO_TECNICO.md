@@ -17,9 +17,9 @@
 | 0.1.3 | `f65c3af` | 26/11/2026 | Opção `sincronizacao.recursivo`: com `false`, só os arquivos do primeiro nível da pasta de outputs são copiados (subpastas de cache e backup ficam de fora); 24 testes |
 | 0.1.4 | `8a9bc28` | 26/11/2026 | Modo "outputs no próprio projeto": a pasta de outputs do Drive é a mesma pasta publicada no Overleaf, sem cópia intermediária; publicação respeita `recursivo`; o Overleaf nunca sobrescreve os produtos dos códigos; 26 testes |
 | 0.1.5 | ver `git log` | 02/12/2026 | Comandos de terminal `sync_overleaf` e `patch_overleaf`, com conferência em cada etapa, registro e busca automática de instâncias no Drive e instalador de atalhos; 34 testes |
-| 0.1.6 | ver `git log` | 29/12/2026 | Comando `publicar_zenodo`: rascunho idempotente de nova versão, DOI reservado, troca do PDF e publicação com confirmação digitada; 54 testes |
+| 0.1.6 | ver `git log` | 29/12/2026 | Comando `publicar_zenodo`: rascunho idempotente de nova versão, DOI reservado, troca do PDF e publicação com confirmação digitada; 55 testes |
 
-Estado de `main` em 29/12/2026: v0.1.6, todos os commits de autoria exclusiva de Vinícius José Dias, sem tags nem releases publicadas. Suíte de testes: 54 testes, com 1 ignorado fora do Windows (semântica de caminhos com unidade).
+Estado de `main` em 29/12/2026: v0.1.6, todos os commits de autoria exclusiva de Vinícius José Dias, sem tags nem releases publicadas. Suíte de testes: 55 testes, com 1 ignorado fora do Windows (semântica de caminhos com unidade).
 
 ## 1. Resumo executivo
 

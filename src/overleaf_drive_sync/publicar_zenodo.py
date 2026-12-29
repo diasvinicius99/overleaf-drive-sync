@@ -238,6 +238,10 @@ def exigir_metadados(cfg: dict) -> None:
 def mesclar(atuais: dict, cfg: dict) -> dict:
     """Preserva os demais campos do rascunho. O DOI fica a cargo da reserva do Zenodo."""
     novos = {k: v for k, v in atuais.items() if k not in ("doi", "prereserve_doi", "image_type")}
+    # o Zenodo devolve, mas recusa no envio, datas so com o tipo (sem start nem end)
+    datas = [d for d in novos.pop("dates", None) or [] if d.get("start") or d.get("end")]
+    if datas:
+        novos["dates"] = datas
     return {**novos, **desejados(cfg), "prereserve_doi": True}
 
 

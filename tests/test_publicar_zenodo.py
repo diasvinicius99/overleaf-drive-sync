@@ -203,6 +203,12 @@ class TestPublicarZenodo(unittest.TestCase):
         self.assertIn("mais de um rascunho", saida)
         self.assertEqual(self.zenodo.escritas(), [])
 
+    def test_descarta_somente_datas_vazias(self):
+        cfg = {"versao": "1.1", "data": "2026-12-30", "descricao": "d", "palavras_chave": []}
+        cheia = {"type": "created", "start": "2025-06-01"}
+        self.assertEqual(pz.mesclar({"dates": [{"type": "created"}, cheia]}, cfg)["dates"], [cheia])
+        self.assertNotIn("dates", pz.mesclar({"dates": [{"type": "created"}]}, cfg))
+
     def test_palavras_chave_configuradas_ou_herdadas(self):
         self.zenodo.publicado["metadata"]["keywords"] = ["errada"]
         self.preparar()
