@@ -107,7 +107,7 @@ class Zenodo:
         return self.pedir("GET", f"/api/deposit/depositions/{rid}")
 
     def _rascunho_de(self, deposito: dict, rid: int) -> dict | None:
-        """Rascunho apontado por links.latest_draft; None se nao houver nova versao aberta."""
+        """Rascunho apontado por links.latest_draft na resposta de newversion."""
         achado = re.search(r"/(\d+)/?$", (deposito.get("links") or {}).get("latest_draft") or "")
         if not achado or int(achado.group(1)) == rid:
             return None
@@ -115,7 +115,20 @@ class Zenodo:
         return None if rascunho.get("submitted") else rascunho
 
     def rascunho_aberto(self, rid: int) -> dict | None:
-        return self._rascunho_de(self.deposito(rid), rid)
+        """Rascunho de nova versao do mesmo conjunto; None se nao houver.
+
+        Na leitura do registro publicado, latest_draft aponta para o proprio registro mesmo com
+        rascunho aberto; por isso a busca e feita na listagem, pelo conceptrecid.
+        """
+        conceito = str(self.deposito(rid).get("conceptrecid") or "")
+        if not conceito:
+            raise ErroZenodo("o registro nao trouxe o conceptrecid")
+        consulta = urllib.parse.urlencode({"q": f"conceptrecid:{conceito}", "all_versions": "true", "size": 100})
+        abertos = [d for d in self.pedir("GET", f"/api/deposit/depositions?{consulta}")
+                   if str(d.get("conceptrecid")) == conceito and d.get("submitted") is False and d.get("id") != rid]
+        if len(abertos) > 1:
+            raise ErroZenodo("mais de um rascunho aberto: " + ", ".join(str(d["id"]) for d in abertos))
+        return self.deposito(abertos[0]["id"]) if abertos else None
 
     # escritas
     def nova_versao(self, rid: int) -> dict:

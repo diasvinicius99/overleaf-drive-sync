@@ -33,8 +33,10 @@ class ServidorFalso:
     def __init__(self):
         self.pedidos = []
         self.rascunho = None
+        self.extras = []
         self.publicado = {
-            "id": RID, "submitted": True, "links": {},
+            "id": RID, "submitted": True, "conceptrecid": "99",
+            "links": {"latest_draft": f"{pz.BASE}/api/deposit/depositions/{RID}"},   # como na API real
             "metadata": {"title": "Livro", "version": "1.0", "publication_date": "2026-07-12",
                          "description": "<p>antiga</p>", "upload_type": "lesson", "language": "por",
                          "doi": f"10.5281/zenodo.{RID}", "creators": [{"name": "Dias, V."}]},
@@ -44,10 +46,9 @@ class ServidorFalso:
     def criar(self):
         meta = json.loads(json.dumps(self.publicado["metadata"]))
         meta["prereserve_doi"] = {"doi": DOI, "recid": NOVO}
-        self.rascunho = {"id": NOVO, "submitted": False, "metadata": meta,
+        self.rascunho = {"id": NOVO, "submitted": False, "conceptrecid": "99", "metadata": meta,
                          "files": [dict(f) for f in self.publicado["files"]],
                          "links": {"bucket": f"{pz.BASE}/api/files/balde"}}
-        self.publicado["links"]["latest_draft"] = f"{pz.BASE}/api/deposit/depositions/{NOVO}"
 
     def __call__(self, req):
         metodo, caminho = req.get_method(), req.full_url.removeprefix(pz.BASE)
@@ -57,13 +58,16 @@ class ServidorFalso:
             meta = {**self.publicado["metadata"], "resource_type": {"type": "lesson"}}
             r = {"id": RID, "doi": meta["doi"], "metadata": meta,
                  "files": [{"key": f["filename"], "checksum": "md5:" + f["checksum"]} for f in self.publicado["files"]]}
+        elif metodo == "GET" and caminho.startswith(f"{dep}?"):
+            alheio = {"id": 300, "submitted": False, "conceptrecid": "298"}
+            r = [d for d in (self.publicado, self.rascunho, alheio, *self.extras) if d]
         elif (metodo, caminho) == ("GET", f"{dep}/{RID}"):
             r = self.publicado
         elif (metodo, caminho) == ("GET", f"{dep}/{NOVO}"):
             r = self.rascunho
         elif (metodo, caminho) == ("POST", f"{dep}/{RID}/actions/newversion"):
             self.criar()
-            r = self.publicado
+            r = {**self.publicado, "links": {"latest_draft": f"{pz.BASE}{dep}/{NOVO}"}}
         elif metodo == "DELETE" and caminho.startswith(f"{dep}/{NOVO}/files/"):
             alvo = caminho.rsplit("/", 1)[1]
             self.rascunho["files"] = [f for f in self.rascunho["files"] if f["id"] != alvo]
@@ -184,6 +188,20 @@ class TestPublicarZenodo(unittest.TestCase):
             for modo in ("--rascunho", "--publicar"):
                 self.assertEqual(self.rodar(modo)[0], 1)
         self.assertEqual(self.zenodo.pedidos, [])
+
+    def test_simular_mostra_rascunho_ja_aberto(self):
+        self.zenodo.criar()
+        saida = self.rodar("--simular")[1]
+        self.assertIn(f"REUTILIZAR rascunho {NOVO}", saida)
+        self.assertEqual(self.zenodo.escritas(), [])
+
+    def test_dois_rascunhos_abertos_interrompem(self):
+        self.zenodo.criar()
+        self.zenodo.extras = [{"id": 201, "submitted": False, "conceptrecid": "99"}]
+        codigo, saida = self.rodar("--rascunho")
+        self.assertEqual(codigo, 1)
+        self.assertIn("mais de um rascunho", saida)
+        self.assertEqual(self.zenodo.escritas(), [])
 
     # publicacao
     def preparar(self):
