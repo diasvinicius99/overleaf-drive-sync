@@ -204,10 +204,16 @@ class TestPublicarZenodo(unittest.TestCase):
         self.assertEqual(self.zenodo.escritas(), [])
 
     def test_descarta_somente_datas_vazias(self):
-        cfg = {"versao": "1.1", "data": "2026-12-30", "descricao": "d", "palavras_chave": []}
+        cfg = {"versao": "1.1", "data": "2026-12-30", "descricao": "d", "palavras_chave": [], "titulo": ""}
         cheia = {"type": "created", "start": "2025-06-01"}
         self.assertEqual(pz.mesclar({"dates": [{"type": "created"}, cheia]}, cfg)["dates"], [cheia])
         self.assertNotIn("dates", pz.mesclar({"dates": [{"type": "created"}]}, cfg))
+
+    def test_titulo_configurado(self):
+        self.toml.write_text(self.toml.read_text(encoding="utf-8") + 'titulo = "Livro novo"\n', encoding="utf-8")
+        self.assertIn("+ Livro novo", self.rodar("--simular")[1])
+        self.preparar()
+        self.assertEqual(self.zenodo.enviado["title"], "Livro novo")
 
     def test_palavras_chave_configuradas_ou_herdadas(self):
         self.zenodo.publicado["metadata"]["keywords"] = ["errada"]

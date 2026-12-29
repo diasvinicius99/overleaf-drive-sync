@@ -15,6 +15,7 @@ Secao do .pipeline/projeto.toml (somente record_id e exigido para reservar o DOI
     data = "2026-12-31"                   opcional; padrao: dia da execucao
     descricao = "<p>...</p>"              HTML
     palavras_chave = ["a", "b"]           opcional; sem ela, ficam as da versao anterior
+    titulo = "Livro"                      opcional; sem ele, fica o da versao anterior
 
 O token vem somente da variavel ZENODO_TOKEN (escopos deposit:write e deposit:actions) e nunca e gravado.
 """
@@ -179,7 +180,8 @@ def ler_config(raiz: Path) -> dict:
     chaves = cfg.get("palavras_chave", [])
     if not isinstance(chaves, list) or not all(isinstance(c, str) and c.strip() for c in chaves):
         falha("[zenodo].palavras_chave deve ser uma lista de textos")
-    return {"record_id": rid, "pdf": pdf, "palavras_chave": chaves, "versao": str(cfg.get("versao", "")).strip(),
+    return {"record_id": rid, "pdf": pdf, "palavras_chave": chaves,
+            "titulo": str(cfg.get("titulo", "")).strip(), "versao": str(cfg.get("versao", "")).strip(),
             "data": data, "data_fixada": bool(cfg.get("data")), "descricao": str(cfg.get("descricao", "")).strip()}
 
 
@@ -226,6 +228,8 @@ def desejados(cfg: dict) -> dict:
     campos = {**TIPO, "version": cfg["versao"], "publication_date": cfg["data"], "description": cfg["descricao"]}
     if cfg["palavras_chave"]:
         campos["keywords"] = cfg["palavras_chave"]
+    if cfg["titulo"]:
+        campos["title"] = cfg["titulo"]
     return campos
 
 

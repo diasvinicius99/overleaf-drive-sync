@@ -128,7 +128,7 @@ publicar_zenodo --publicar [NOME]   # publica, depois de conferência e confirma
 
 O fluxo usa `--rascunho` duas vezes: a primeira reserva o DOI; com o DOI no `.tex` e o PDF compilado, a segunda troca o PDF do rascunho e atualiza versão, data, descrição e tipo (Book). Enquanto o PDF não existir ou não contiver o DOI reservado, nenhum arquivo é enviado. A publicação é definitiva.
 
-A configuração fica em `.pipeline/projeto.toml`. Somente `record_id`, a última versão publicada, é exigido para reservar o DOI; sem `data`, vale o dia da execução; sem `palavras_chave`, ficam as da versão anterior:
+A configuração fica em `.pipeline/projeto.toml`. Somente `record_id`, a última versão publicada, é exigido para reservar o DOI; sem `data`, vale o dia da execução; sem `palavras_chave` ou `titulo`, ficam os da versão anterior:
 
 ```toml
 [zenodo]
@@ -138,6 +138,7 @@ versao = "1.1"
 data = "2026-12-31"
 descricao = "<p>...</p>"
 palavras_chave = ["...", "..."]
+titulo = "..."
 ```
 
 O token é lido somente da variável `ZENODO_TOKEN` (escopos `deposit:write` e `deposit:actions`) e nunca é gravado.
@@ -346,7 +347,7 @@ publicar_zenodo --publicar [NAME]   # publishes after checks and a typed confirm
 
 The workflow runs `--rascunho` twice: the first run reserves the DOI; once the DOI is in the `.tex` and the PDF is compiled, the second run replaces the draft PDF and updates version, date, description and type (Book). No file is uploaded while the PDF is missing or does not contain the reserved DOI. Publishing is permanent.
 
-Settings live in `.pipeline/projeto.toml`. Only `record_id`, the latest published version, is needed to reserve the DOI; without `data`, the current day is used; without `palavras_chave`, the previous keywords are kept:
+Settings live in `.pipeline/projeto.toml`. Only `record_id`, the latest published version, is needed to reserve the DOI; without `data`, the current day is used; without `palavras_chave` or `titulo`, the previous ones are kept:
 
 ```toml
 [zenodo]
@@ -356,6 +357,7 @@ versao = "1.1"
 data = "2026-12-31"
 descricao = "<p>...</p>"
 palavras_chave = ["...", "..."]
+titulo = "..."
 ```
 
 The token is read only from the `ZENODO_TOKEN` variable (scopes `deposit:write` and `deposit:actions`) and is never stored.
