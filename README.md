@@ -86,7 +86,7 @@ python3 sincronizar.py --somente-copiar --simular   # simulação dessa cópia
 
 ### Comandos de terminal
 
-Em Linux e macOS, dois comandos executam o fluxo cotidiano com conferência em cada etapa, sem entrar na pasta do projeto. Para criá-los, execute uma vez, no clone deste repositório:
+Em Linux e macOS, três comandos executam o fluxo cotidiano com conferência em cada etapa, sem entrar na pasta do projeto. Para criá-los, execute uma vez, no clone deste repositório:
 
 ```bash
 python3 instalar_comandos.py
@@ -117,6 +117,29 @@ sync_overleaf --procurar
 ```
 
 Variáveis opcionais: `GOOGLE_DRIVE_ROOT`, `RCLONE_REMOTE` (padrão `gdrive:`) e `RCLONE_MOUNT_SERVICE` (padrão `rclone-gdrive.service`).
+
+### Nova versão no Zenodo
+
+```bash
+publicar_zenodo --simular  [NOME]   # só leitura: mostra o que mudaria
+publicar_zenodo --rascunho [NOME]   # abre ou reutiliza o rascunho e imprime o DOI reservado
+publicar_zenodo --publicar [NOME]   # publica, depois de conferência e confirmação digitada
+```
+
+O fluxo usa `--rascunho` duas vezes: a primeira reserva o DOI; com o DOI no `.tex` e o PDF compilado, a segunda troca o PDF do rascunho e atualiza versão, data, descrição e tipo (Book). Enquanto o PDF não existir ou não contiver o DOI reservado, nenhum arquivo é enviado. A publicação é definitiva.
+
+A configuração fica em `.pipeline/projeto.toml`. Somente `record_id`, a última versão publicada, é exigido para reservar o DOI; sem `data`, vale o dia da execução:
+
+```toml
+[zenodo]
+record_id = 1234567
+pdf = "04_ESCRITA/Livro.pdf"
+versao = "1.1"
+data = "2026-12-31"
+descricao = "<p>...</p>"
+```
+
+O token é lido somente da variável `ZENODO_TOKEN` (escopos `deposit:write` e `deposit:actions`) e nunca é gravado.
 
 ### Token do Overleaf
 
@@ -177,7 +200,7 @@ A suíte cobre configuração, caminhos, arquivos ocultos, subdiretórios, SHA-2
 
 ### Estado
 
-Versão atual: `0.1.5` (alfa). O fluxo completo foi validado em Linux, com Google Drive montado por Rclone, e em Windows, com Google Drive para Desktop, em projetos reais do Overleaf.
+Versão atual: `0.1.6` (alfa). O fluxo completo foi validado em Linux, com Google Drive montado por Rclone, e em Windows, com Google Drive para Desktop, em projetos reais do Overleaf.
 
 No Windows, a raiz do Drive (`G:\Meu Drive`) não é detectada automaticamente; defina-a na sessão antes de executar. Para que o token seja solicitado pela própria rotina, e não por uma janela do Git Credential Manager, defina também `GCM_INTERACTIVE`:
 
@@ -280,7 +303,7 @@ python3 sincronizar.py --somente-copiar --simular   # dry run of that copy
 
 ### Terminal commands
 
-On Linux and macOS, two commands run the everyday workflow with a check at each step, from any folder. To create them, run once from this repository's clone:
+On Linux and macOS, three commands run the everyday workflow with a check at each step, from any folder. To create them, run once from this repository's clone:
 
 ```bash
 python3 instalar_comandos.py
@@ -311,6 +334,29 @@ sync_overleaf --procurar
 ```
 
 Optional variables: `GOOGLE_DRIVE_ROOT`, `RCLONE_REMOTE` (default `gdrive:`) and `RCLONE_MOUNT_SERVICE` (default `rclone-gdrive.service`).
+
+### New version on Zenodo
+
+```bash
+publicar_zenodo --simular  [NAME]   # read-only: shows what would change
+publicar_zenodo --rascunho [NAME]   # opens or reuses the draft and prints the reserved DOI
+publicar_zenodo --publicar [NAME]   # publishes after checks and a typed confirmation
+```
+
+The workflow runs `--rascunho` twice: the first run reserves the DOI; once the DOI is in the `.tex` and the PDF is compiled, the second run replaces the draft PDF and updates version, date, description and type (Book). No file is uploaded while the PDF is missing or does not contain the reserved DOI. Publishing is permanent.
+
+Settings live in `.pipeline/projeto.toml`. Only `record_id`, the latest published version, is needed to reserve the DOI; without `data`, the current day is used:
+
+```toml
+[zenodo]
+record_id = 1234567
+pdf = "04_ESCRITA/Livro.pdf"
+versao = "1.1"
+data = "2026-12-31"
+descricao = "<p>...</p>"
+```
+
+The token is read only from the `ZENODO_TOKEN` variable (scopes `deposit:write` and `deposit:actions`) and is never stored.
 
 ### Overleaf token
 
@@ -371,7 +417,7 @@ The suite covers configuration, paths, hidden files, subdirectories, SHA-256, id
 
 ### Status
 
-Current version: `0.1.5` (alpha). The full workflow was validated on Linux, with Google Drive mounted through Rclone, and on Windows, with Google Drive for Desktop, in real Overleaf projects.
+Current version: `0.1.6` (alpha). The full workflow was validated on Linux, with Google Drive mounted through Rclone, and on Windows, with Google Drive for Desktop, in real Overleaf projects.
 
 On Windows, the Drive root (`G:\Meu Drive`) is not detected automatically; set it in the session before running. To have the token requested by the routine itself, rather than by a Git Credential Manager window, also set `GCM_INTERACTIVE`:
 

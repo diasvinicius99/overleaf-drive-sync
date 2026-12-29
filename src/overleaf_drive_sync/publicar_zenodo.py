@@ -1,0 +1,439 @@
+"""Comando publicar_zenodo: nova versao de um registro do Zenodo, em etapas conferidas (v0.1.6).
+
+publicar_zenodo --simular  [NOME]   mostra o que mudaria; so faz leituras
+publicar_zenodo --rascunho [NOME]   abre (ou reutiliza) o rascunho da nova versao e imprime o DOI reservado;
+                                    se o PDF ja contem esse DOI, envia o PDF e atualiza os metadados
+publicar_zenodo --publicar [NOME]   publica o rascunho, depois de conferencia e confirmacao digitada
+
+Fluxo: --rascunho, DOI no .tex, compilacao, --rascunho de novo (envia o PDF), conferencia no site, --publicar.
+
+Secao do .pipeline/projeto.toml (somente record_id e exigido para reservar o DOI):
+    [zenodo]
+    record_id = 1234567                   ultima versao publicada
+    pdf = "04_ESCRITA/Livro.pdf"          relativo a raiz do projeto
+    versao = "1.1"
+    data = "2026-12-31"                   opcional; padrao: dia da execucao
+    descricao = "<p>...</p>"              HTML
+
+O token vem somente da variavel ZENODO_TOKEN (escopos deposit:write e deposit:actions) e nunca e gravado.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import hashlib
+import html
+import json
+import os
+import re
+import sys
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
+import zlib
+from pathlib import Path
+
+from .comandos import Parou, etapa, falha, info, ok, resolver_instancia
+from .configuracao import validar_caminho_relativo
+
+BASE = "https://zenodo.org"
+AGENTE = "overleaf-drive-sync"
+CONFIRMACAO = "PUBLICAR"
+TIPO = {"upload_type": "publication", "publication_type": "book"}
+
+
+class ErroZenodo(RuntimeError):
+    """Resposta de erro da API ou resposta fora do esperado."""
+
+
+# ---------------------------------------------------------------- cliente
+class _Redirecionamento(urllib.request.HTTPRedirectHandler):
+    """Nao repassa o token quando o redirecionamento sai do host original."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        novo = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if novo is not None and _origem(novo.full_url) != _origem(req.full_url):
+            novo.remove_header("Authorization")
+        return novo
+
+
+def _origem(url: str) -> tuple[str, str]:
+    partes = urllib.parse.urlsplit(url)
+    return partes.scheme, partes.netloc
+
+
+def _abrir(req: urllib.request.Request) -> bytes:
+    abridor = urllib.request.build_opener(_Redirecionamento)
+    with abridor.open(req, timeout=120) as resposta:
+        return resposta.read()
+
+
+class Zenodo:
+    def __init__(self, token: str = "", somente_leitura: bool = False, abrir=None) -> None:
+        self._token = token
+        self.somente_leitura = somente_leitura
+        self._abrir = abrir or _abrir
+
+    def pedir(self, metodo: str, caminho: str, corpo: dict | None = None, dados: bytes | None = None):
+        if self.somente_leitura and metodo != "GET":
+            raise ErroZenodo(f"{metodo} bloqueado: a simulacao so faz leituras")
+        url = caminho if "://" in caminho else BASE + caminho
+        if _origem(url) != _origem(BASE):
+            raise ErroZenodo(f"endereco fora de {BASE} recusado: {url}")
+        cabecalhos = {"User-Agent": AGENTE, "Accept": "application/json"}
+        if self._token:
+            cabecalhos["Authorization"] = f"Bearer {self._token}"
+        if corpo is not None:
+            dados = json.dumps(corpo).encode()
+            cabecalhos["Content-Type"] = "application/json"
+        elif dados is not None:
+            cabecalhos["Content-Type"] = "application/octet-stream"
+        req = urllib.request.Request(url, data=dados, headers=cabecalhos, method=metodo)
+        try:
+            resposta = self._abrir(req)
+        except urllib.error.HTTPError as erro:
+            detalhe = erro.read().decode(errors="replace")[:600]
+            raise ErroZenodo(f"HTTP {erro.code} em {metodo} {urllib.parse.urlsplit(url).path}: {detalhe}") from None
+        except (urllib.error.URLError, TimeoutError) as erro:
+            raise ErroZenodo(f"rede indisponivel em {metodo} {urllib.parse.urlsplit(url).path}: {erro}") from None
+        return json.loads(resposta) if resposta.strip() else {}
+
+    # leituras
+    def registro_publico(self, rid: int) -> dict:
+        return self.pedir("GET", f"/api/records/{rid}")
+
+    def deposito(self, rid: int) -> dict:
+        return self.pedir("GET", f"/api/deposit/depositions/{rid}")
+
+    def _rascunho_de(self, deposito: dict, rid: int) -> dict | None:
+        """Rascunho apontado por links.latest_draft; None se nao houver nova versao aberta."""
+        achado = re.search(r"/(\d+)/?$", (deposito.get("links") or {}).get("latest_draft") or "")
+        if not achado or int(achado.group(1)) == rid:
+            return None
+        rascunho = self.deposito(int(achado.group(1)))
+        return None if rascunho.get("submitted") else rascunho
+
+    def rascunho_aberto(self, rid: int) -> dict | None:
+        return self._rascunho_de(self.deposito(rid), rid)
+
+    # escritas
+    def nova_versao(self, rid: int) -> dict:
+        original = self.pedir("POST", f"/api/deposit/depositions/{rid}/actions/newversion")
+        rascunho = self._rascunho_de(original, rid)
+        if rascunho is None:
+            raise ErroZenodo("a resposta de newversion nao indicou o rascunho da nova versao")
+        return rascunho
+
+    def remover_arquivo(self, rascunho: dict, arquivo: dict) -> None:
+        self.pedir("DELETE", f"/api/deposit/depositions/{rascunho['id']}/files/{arquivo['id']}")
+
+    def enviar(self, rascunho: dict, nome: str, conteudo: bytes) -> None:
+        resposta = self.pedir("PUT", f"{rascunho['links']['bucket']}/{urllib.parse.quote(nome)}", dados=conteudo)
+        if _md5_remoto(resposta) != hashlib.md5(conteudo).hexdigest():
+            raise ErroZenodo("o MD5 do arquivo enviado difere do local")
+
+    def atualizar(self, rascunho: dict, metadados: dict) -> dict:
+        return self.pedir("PUT", f"/api/deposit/depositions/{rascunho['id']}", corpo={"metadata": metadados})
+
+    def publicar(self, rascunho: dict) -> dict:
+        return self.pedir("POST", f"/api/deposit/depositions/{rascunho['id']}/actions/publish")
+
+
+# ---------------------------------------------------------------- configuracao e PDF
+def ler_config(raiz: Path) -> dict:
+    cfg = tomllib.loads((raiz / ".pipeline" / "projeto.toml").read_text(encoding="utf-8")).get("zenodo")
+    if not cfg:
+        falha("secao [zenodo] ausente em .pipeline/projeto.toml")
+    rid = cfg.get("record_id")
+    if isinstance(rid, bool) or not isinstance(rid, int) or rid <= 0:
+        falha("[zenodo].record_id deve ser um inteiro positivo")
+    data = str(cfg.get("data") or datetime.date.today().isoformat())
+    try:
+        if datetime.date.fromisoformat(data).isoformat() != data:
+            raise ValueError
+    except ValueError:
+        falha("[zenodo].data deve estar no formato AAAA-MM-DD")
+    pdf = None
+    if cfg.get("pdf"):
+        try:
+            pdf = raiz / validar_caminho_relativo(cfg["pdf"], "[zenodo].pdf")
+        except ValueError as erro:
+            falha(str(erro))
+        if pdf.suffix.lower() != ".pdf":
+            falha("[zenodo].pdf deve terminar em .pdf")
+    return {"record_id": rid, "pdf": pdf, "versao": str(cfg.get("versao", "")).strip(),
+            "data": data, "data_fixada": bool(cfg.get("data")), "descricao": str(cfg.get("descricao", "")).strip()}
+
+
+def pdf_contem(conteudo: bytes, doi: str) -> bool:
+    """Procura o DOI no PDF, inclusive nos fluxos comprimidos (links do hyperref e metadados)."""
+    padrao = re.compile(re.escape(doi.encode()) + rb"(?!\d)")
+    if padrao.search(conteudo):
+        return True
+    for marca in re.finditer(rb"stream\r?\n", conteudo):
+        try:
+            if padrao.search(zlib.decompressobj().decompress(conteudo[marca.end():])):
+                return True
+        except zlib.error:
+            continue
+    return False
+
+
+def situacao_pdf(cfg: dict, doi: str | None) -> tuple[bytes | None, str]:
+    """Conteudo do PDF se estiver pronto para envio; senao None e o motivo."""
+    if cfg["pdf"] is None:
+        return None, "[zenodo].pdf nao definido no projeto.toml"
+    if not cfg["pdf"].is_file():
+        return None, f"PDF ainda nao existe: {cfg['pdf'].name}"
+    conteudo = cfg["pdf"].read_bytes()
+    if not conteudo.startswith(b"%PDF-"):
+        return None, f"{cfg['pdf'].name} nao e um PDF"
+    if not doi:
+        return None, "DOI da nova versao ainda nao reservado"
+    if not pdf_contem(conteudo, doi):
+        return None, f"{cfg['pdf'].name} nao contem o DOI reservado {doi}"
+    return conteudo, f"{cfg['pdf'].name} contem {doi}"
+
+
+# ---------------------------------------------------------------- metadados e arquivos
+def _md5_remoto(arquivo: dict) -> str:
+    return str(arquivo.get("checksum", "")).removeprefix("md5:")
+
+
+def _nome(arquivo: dict) -> str:
+    return arquivo.get("filename") or arquivo.get("key") or ""
+
+
+def desejados(cfg: dict) -> dict:
+    return {**TIPO, "version": cfg["versao"], "publication_date": cfg["data"], "description": cfg["descricao"]}
+
+
+def exigir_metadados(cfg: dict) -> None:
+    faltam = [k for k in ("versao", "descricao") if not cfg[k]]
+    if faltam:
+        falha("[zenodo] sem " + " e ".join(faltam) + " no projeto.toml")
+
+
+def mesclar(atuais: dict, cfg: dict) -> dict:
+    """Preserva os demais campos do rascunho. O DOI fica a cargo da reserva do Zenodo."""
+    novos = {k: v for k, v in atuais.items() if k not in ("doi", "prereserve_doi", "image_type")}
+    return {**novos, **desejados(cfg), "prereserve_doi": True}
+
+
+def normalizar_publico(meta: dict) -> dict:
+    tipo = meta.get("resource_type") or {}
+    return {**meta, "upload_type": tipo.get("type"), "publication_type": tipo.get("subtype")}
+
+
+def _texto(valor) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", str(valor or ""))).split())
+
+
+def diferencas(atuais: dict, cfg: dict) -> list[tuple[str, str, str]]:
+    return [(k, _texto(atuais.get(k)), _texto(v)) for k, v in desejados(cfg).items()
+            if _texto(atuais.get(k)) != _texto(v)]
+
+
+def doi_reservado(rascunho: dict) -> str:
+    reserva = (rascunho.get("metadata") or {}).get("prereserve_doi")
+    doi = reserva.get("doi") if isinstance(reserva, dict) else None
+    if not doi:
+        raise ErroZenodo("o rascunho nao trouxe o prereserve_doi")
+    return doi
+
+
+def pdfs(arquivos: list[dict]) -> list[dict]:
+    return [a for a in arquivos if _nome(a).lower().endswith(".pdf")]
+
+
+def mostrar_diferencas(atuais: dict, cfg: dict) -> None:
+    mudancas = diferencas(atuais, cfg)
+    for campo, antes, depois in mudancas:
+        info(f"{campo}:")
+        info(f"  - {antes or '(vazio)'}")
+        info(f"  + {depois or '(NAO DEFINIDO no projeto.toml)'}")
+    if not mudancas:
+        ok("metadados ja iguais")
+
+
+# ---------------------------------------------------------------- modos
+def ler_token() -> str:
+    return os.environ.get("ZENODO_TOKEN", "").strip()
+
+
+def exigir_token() -> str:
+    token = ler_token()
+    if not token:
+        falha("ZENODO_TOKEN ausente; no zsh: read -s 'ZENODO_TOKEN?Token do Zenodo: ' && export ZENODO_TOKEN")
+    return token
+
+
+def simular(cfg: dict, abrir=None) -> None:
+    total = 4
+    token = ler_token()
+    api = Zenodo(token, somente_leitura=True, abrir=abrir)
+    rid = cfg["record_id"]
+    etapa(1, total, f"registro {rid}")
+    publico = api.registro_publico(rid)
+    meta = normalizar_publico(publico["metadata"])
+    ok(f"{meta.get('title')} | versao {meta.get('version')} | {publico.get('doi')}")
+    versoes = (meta.get("relations") or {}).get("version") or [{}]
+    if versoes[0].get("is_last") is False:
+        falha("record_id nao e a ultima versao publicada; atualize o projeto.toml")
+
+    etapa(2, total, "rascunho da nova versao")
+    rascunho = None
+    if token:
+        rascunho = api.rascunho_aberto(rid)
+        info(f"REUTILIZAR rascunho {rascunho['id']}, DOI {doi_reservado(rascunho)}" if rascunho
+             else "CRIAR rascunho (newversion); o DOI sera reservado pelo Zenodo")
+    else:
+        info("ZENODO_TOKEN ausente: nao e possivel saber se ja ha rascunho aberto; "
+             "--rascunho criaria um ou reutilizaria o existente")
+
+    etapa(3, total, "arquivo")
+    doi = doi_reservado(rascunho) if rascunho else None
+    conteudo, motivo = situacao_pdf(cfg, doi)
+    if conteudo is None:
+        info(f"NAO ENVIAR: {motivo}")
+        info("--rascunho agora so reservaria o DOI, sem mexer em arquivo nem em metadados")
+    else:
+        info(motivo)
+    atuais = pdfs((rascunho or publico).get("files") or [])
+    for arquivo in atuais:
+        igual = conteudo is not None and _md5_remoto(arquivo) == hashlib.md5(conteudo).hexdigest() \
+            and _nome(arquivo) == cfg["pdf"].name
+        quando = "" if conteudo is not None else " (quando o PDF estiver pronto)"
+        info(f"MANTER   {_nome(arquivo)}" if igual else f"REMOVER  {_nome(arquivo)}{quando}")
+    if cfg["pdf"]:
+        info(f"ENVIAR   {cfg['pdf'].name}" + ("" if conteudo is not None else " (quando contiver o DOI)"))
+
+    etapa(4, total, "metadados aplicados junto com o PDF")
+    mostrar_diferencas(rascunho["metadata"] if rascunho else meta, cfg)
+    print("SIMULACAO: nada foi criado, enviado ou alterado no Zenodo.", flush=True)
+
+
+def rascunhar(cfg: dict, abrir=None) -> None:
+    total = 4
+    api = Zenodo(exigir_token(), abrir=abrir)
+    rid = cfg["record_id"]
+    etapa(1, total, f"rascunho da nova versao do registro {rid}")
+    rascunho = api.rascunho_aberto(rid)
+    if rascunho:
+        ok(f"rascunho {rascunho['id']} reutilizado")
+    else:
+        rascunho = api.nova_versao(rid)
+        ok(f"rascunho {rascunho['id']} criado")
+    doi = doi_reservado(rascunho)
+    print(f"DOI reservado: {doi}", flush=True)
+
+    etapa(2, total, "PDF local")
+    conteudo, motivo = situacao_pdf(cfg, doi)
+    if conteudo is None:
+        info(motivo)
+        print("DOI reservado; nenhum arquivo enviado. Ponha o DOI no .tex, compile e rode --rascunho de novo.",
+              flush=True)
+        return
+    exigir_metadados(cfg)
+    ok(motivo)
+
+    etapa(3, total, "arquivo do rascunho")
+    md5 = hashlib.md5(conteudo).hexdigest()
+    presente = False
+    for arquivo in pdfs(rascunho.get("files") or []):
+        if _nome(arquivo) == cfg["pdf"].name and _md5_remoto(arquivo) == md5:
+            presente = True
+            continue
+        api.remover_arquivo(rascunho, arquivo)
+        info(f"removido  {_nome(arquivo)}")
+    if presente:
+        ok("PDF identico ja estava no rascunho")
+    else:
+        api.enviar(rascunho, cfg["pdf"].name, conteudo)
+        ok(f"enviado {cfg['pdf'].name} ({len(conteudo)} bytes, MD5 conferido)")
+
+    etapa(4, total, "metadados")
+    mostrar_diferencas(rascunho["metadata"], cfg)
+    api.atualizar(rascunho, mesclar(rascunho["metadata"], cfg))
+    final = api.deposito(rascunho["id"])
+    if doi_reservado(final) != doi:
+        falha(f"o DOI reservado mudou para {doi_reservado(final)}; nao publique")
+    problemas = conferir(final, cfg, md5)
+    if problemas:
+        falha("rascunho diferente do esperado: " + "; ".join(problemas))
+    ok("rascunho conferido")
+    print(f"DOI reservado: {doi}\nConfira antes de publicar: {BASE}/uploads/{rascunho['id']}", flush=True)
+
+
+def conferir(rascunho: dict, cfg: dict, md5: str) -> list[str]:
+    arquivos = pdfs(rascunho.get("files") or [])
+    problemas = []
+    if [(_nome(a), _md5_remoto(a)) for a in arquivos] != [(cfg["pdf"].name, md5)]:
+        problemas.append("o PDF do rascunho nao e exatamente o PDF local")
+    for campo, _, _ in diferencas(rascunho["metadata"], cfg):
+        if campo != "publication_date" or cfg["data_fixada"]:
+            problemas.append(f"campo {campo} difere do projeto.toml")
+    return problemas
+
+
+def publicar(cfg: dict, abrir=None) -> None:
+    total = 3
+    api = Zenodo(exigir_token(), abrir=abrir)
+    exigir_metadados(cfg)
+    etapa(1, total, "conferencia do rascunho")
+    rascunho = api.rascunho_aberto(cfg["record_id"])
+    if rascunho is None:
+        falha("nao ha rascunho aberto; rode --rascunho antes")
+    doi = doi_reservado(rascunho)
+    conteudo, motivo = situacao_pdf(cfg, doi)
+    if conteudo is None:
+        falha(motivo)
+    problemas = conferir(rascunho, cfg, hashlib.md5(conteudo).hexdigest())
+    if problemas:
+        falha("; ".join(problemas) + "; rode --rascunho de novo")
+    meta = rascunho["metadata"]
+    info(f"titulo : {meta.get('title')}")
+    info(f"versao : {meta.get('version')} | data: {meta.get('publication_date')} | tipo: Book")
+    for arquivo in rascunho.get("files") or []:
+        info(f"arquivo: {_nome(arquivo)}")
+    ok(doi)
+
+    etapa(2, total, "confirmacao (a publicacao no Zenodo e definitiva)")
+    if not sys.stdin.isatty():
+        falha("a confirmacao precisa ser digitada em um terminal")
+    if input(f"      digite {CONFIRMACAO} para publicar {doi}: ").strip() != CONFIRMACAO:
+        falha("confirmacao nao recebida")
+
+    etapa(3, total, "publicacao")
+    publicado = api.publicar(rascunho)
+    if not publicado.get("submitted"):
+        falha("o Zenodo nao confirmou a publicacao; confira no site")
+    ok(f"{BASE}/records/{rascunho['id']}")
+    print(f"CONCLUIDO. DOI: https://doi.org/{doi}\n"
+          f"Para a proxima versao, use record_id = {rascunho['id']} no projeto.toml.", flush=True)
+
+
+# ---------------------------------------------------------------- entrada
+def main(argv: list[str] | None = None, abrir=None) -> int:
+    parser = argparse.ArgumentParser(prog="publicar_zenodo", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    modo = parser.add_mutually_exclusive_group(required=True)
+    modo.add_argument("--simular", dest="acao", action="store_const", const=simular)
+    modo.add_argument("--rascunho", dest="acao", action="store_const", const=rascunhar)
+    modo.add_argument("--publicar", dest="acao", action="store_const", const=publicar)
+    parser.add_argument("nome", nargs="?", help="instancia; padrao: a da pasta atual")
+    args = parser.parse_args(argv)
+    try:
+        nome, raiz = resolver_instancia(args.nome)
+        print(f"instancia {nome}: {raiz}", flush=True)
+        args.acao(ler_config(raiz), abrir=abrir)
+    except Parou as parada:
+        return int(parada.code or 1)
+    except (ErroZenodo, OSError, tomllib.TOMLDecodeError) as erro:
+        print(f"      FALHA: {erro}\nPAROU: confira o estado com --simular.", flush=True)
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        print("\nPAROU: interrompido pelo usuario.")
+        return 130
+    return 0

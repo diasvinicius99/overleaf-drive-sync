@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cria os atalhos sync_overleaf e patch_overleaf no shell (Linux e macOS).
+"""Cria os atalhos sync_overleaf, patch_overleaf e publicar_zenodo no shell (Linux e macOS).
 
 Executar uma vez, a partir do clone do repositorio (fora do Drive montado):
     python3 instalar_comandos.py
@@ -14,7 +14,7 @@ from pathlib import Path
 
 INICIO = "# >>> overleaf-drive-sync comandos >>>"
 FIM = "# <<< overleaf-drive-sync comandos <<<"
-ALIASES = ("alias sync_overleaf=", "alias patch_overleaf=")
+ALIASES = ("alias sync_overleaf=", "alias patch_overleaf=", "alias publicar_zenodo=")
 MARCA_ANTIGA = "# overleaf-drive-sync"
 
 
@@ -28,6 +28,7 @@ def bloco(comandos: Path) -> str:
     return (f"{INICIO}\n"
             f"alias sync_overleaf='{alvo} sync'\n"
             f"alias patch_overleaf='{alvo} patch'\n"
+            f"alias publicar_zenodo='{alvo} zenodo'\n"
             f"{FIM}\n")
 
 

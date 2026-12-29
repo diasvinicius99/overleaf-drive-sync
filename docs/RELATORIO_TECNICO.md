@@ -1,8 +1,8 @@
-# Relatório técnico: Overleaf Drive Sync v0.1.5
+# Relatório técnico: Overleaf Drive Sync v0.1.6
 
 **Autor:** Vinícius José Dias  
 **Primeira consolidação:** 15 de outubro de 2026 (v0.1.0)  
-**Atualização:** 2 de dezembro de 2026 (v0.1.5)  
+**Atualização:** 29 de dezembro de 2026 (v0.1.6)  
 **Repositório público:** https://github.com/diasvinicius99/overleaf-drive-sync  
 **Licença:** MIT
 
@@ -17,8 +17,9 @@
 | 0.1.3 | `f65c3af` | 26/11/2026 | Opção `sincronizacao.recursivo`: com `false`, só os arquivos do primeiro nível da pasta de outputs são copiados (subpastas de cache e backup ficam de fora); 24 testes |
 | 0.1.4 | `8a9bc28` | 26/11/2026 | Modo "outputs no próprio projeto": a pasta de outputs do Drive é a mesma pasta publicada no Overleaf, sem cópia intermediária; publicação respeita `recursivo`; o Overleaf nunca sobrescreve os produtos dos códigos; 26 testes |
 | 0.1.5 | ver `git log` | 02/12/2026 | Comandos de terminal `sync_overleaf` e `patch_overleaf`, com conferência em cada etapa, registro e busca automática de instâncias no Drive e instalador de atalhos; 34 testes |
+| 0.1.6 | ver `git log` | 29/12/2026 | Comando `publicar_zenodo`: rascunho idempotente de nova versão, DOI reservado, troca do PDF e publicação com confirmação digitada; 51 testes |
 
-Estado de `main` em 02/12/2026: v0.1.5, todos os commits de autoria exclusiva de Vinícius José Dias, sem tags nem releases publicadas. Suíte de testes: 34 testes, com 1 ignorado fora do Windows (semântica de caminhos com unidade).
+Estado de `main` em 29/12/2026: v0.1.6, todos os commits de autoria exclusiva de Vinícius José Dias, sem tags nem releases publicadas. Suíte de testes: 51 testes, com 1 ignorado fora do Windows (semântica de caminhos com unidade).
 
 ## 1. Resumo executivo
 
@@ -148,7 +149,7 @@ overleaf-drive-sync/
 - `templates/sincronizar.py`: executável autônomo instalado na raiz de cada projeto.
 - `tests/`: testes unitários e de integração com repositório Git local descartável.
 - `README.md`: manual rápido do repositório.
-- `pyproject.toml`: metadados da versão `0.1.5`, Python 3.11 ou superior e autoria.
+- `pyproject.toml`: metadados da versão `0.1.6`, Python 3.11 ou superior e autoria.
 - `LICENSE`: licença MIT em nome de Vinícius José Dias.
 
 ## 6. Estrutura de uma instância gerada
