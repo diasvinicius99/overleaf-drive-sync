@@ -14,6 +14,7 @@ Secao do .pipeline/projeto.toml (somente record_id e exigido para reservar o DOI
     versao = "1.1"
     data = "2026-12-31"                   opcional; padrao: dia da execucao
     descricao = "<p>...</p>"              HTML
+    palavras_chave = ["a", "b"]           opcional; sem ela, ficam as da versao anterior
 
 O token vem somente da variavel ZENODO_TOKEN (escopos deposit:write e deposit:actions) e nunca e gravado.
 """
@@ -175,7 +176,10 @@ def ler_config(raiz: Path) -> dict:
             falha(str(erro))
         if pdf.suffix.lower() != ".pdf":
             falha("[zenodo].pdf deve terminar em .pdf")
-    return {"record_id": rid, "pdf": pdf, "versao": str(cfg.get("versao", "")).strip(),
+    chaves = cfg.get("palavras_chave", [])
+    if not isinstance(chaves, list) or not all(isinstance(c, str) and c.strip() for c in chaves):
+        falha("[zenodo].palavras_chave deve ser uma lista de textos")
+    return {"record_id": rid, "pdf": pdf, "palavras_chave": chaves, "versao": str(cfg.get("versao", "")).strip(),
             "data": data, "data_fixada": bool(cfg.get("data")), "descricao": str(cfg.get("descricao", "")).strip()}
 
 
@@ -219,7 +223,10 @@ def _nome(arquivo: dict) -> str:
 
 
 def desejados(cfg: dict) -> dict:
-    return {**TIPO, "version": cfg["versao"], "publication_date": cfg["data"], "description": cfg["descricao"]}
+    campos = {**TIPO, "version": cfg["versao"], "publication_date": cfg["data"], "description": cfg["descricao"]}
+    if cfg["palavras_chave"]:
+        campos["keywords"] = cfg["palavras_chave"]
+    return campos
 
 
 def exigir_metadados(cfg: dict) -> None:
@@ -240,6 +247,8 @@ def normalizar_publico(meta: dict) -> dict:
 
 
 def _texto(valor) -> str:
+    if isinstance(valor, list):
+        valor = "; ".join(map(str, valor))
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", str(valor or ""))).split())
 
 

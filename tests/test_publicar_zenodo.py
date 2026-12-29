@@ -203,6 +203,16 @@ class TestPublicarZenodo(unittest.TestCase):
         self.assertIn("mais de um rascunho", saida)
         self.assertEqual(self.zenodo.escritas(), [])
 
+    def test_palavras_chave_configuradas_ou_herdadas(self):
+        self.zenodo.publicado["metadata"]["keywords"] = ["errada"]
+        self.preparar()
+        self.assertEqual(self.zenodo.enviado["keywords"], ["errada"])
+        self.toml.write_text(self.toml.read_text(encoding="utf-8") + 'palavras_chave = ["a", "b"]\n', encoding="utf-8")
+        self.assertIn("+ a; b", self.rodar("--simular")[1])
+        self.assertEqual(self.publicar(pz.CONFIRMACAO)[0], 1)      # rascunho ainda com as antigas
+        self.assertEqual(self.rodar("--rascunho")[0], 0)
+        self.assertEqual(self.zenodo.enviado["keywords"], ["a", "b"])
+
     # publicacao
     def preparar(self):
         self.zenodo.criar()
@@ -262,7 +272,7 @@ class TestPublicarZenodo(unittest.TestCase):
 
     def test_configuracao_invalida(self):
         for texto in ('record_id = "100"\n', 'record_id = 100\ndata = "30/12/2026"\n',
-                      'record_id = 100\npdf = "../fora.pdf"\n'):
+                      'record_id = 100\npdf = "../fora.pdf"\n', 'record_id = 100\npalavras_chave = "a"\n'):
             self.escrever_toml(texto)
             self.assertEqual(self.rodar("--simular")[0], 1)
         self.assertEqual(self.zenodo.pedidos, [])
