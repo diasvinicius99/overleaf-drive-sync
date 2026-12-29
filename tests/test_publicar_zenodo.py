@@ -225,6 +225,20 @@ class TestPublicarZenodo(unittest.TestCase):
         self.assertEqual(self.rodar("--rascunho")[0], 0)
         self.assertEqual(self.zenodo.enviado["keywords"], ["a", "b"])
 
+    def test_referencias_configuradas_esvaziadas_ou_herdadas(self):
+        base = self.toml.read_text(encoding="utf-8")
+        self.pdf.write_bytes(pdf_com(DOI))
+        for linha, esperado in (("", ["AUTOR. Obra antiga."]), ("referencias = []\n", []),
+                                ('referencias = ["A. Um.", "B. Dois."]\n', ["A. Um.", "B. Dois."])):
+            with self.subTest(linha=linha):
+                self.zenodo = ServidorFalso()
+                self.zenodo.publicado["metadata"]["references"] = ["AUTOR. Obra antiga."]
+                self.toml.write_text(base + linha, encoding="utf-8")
+                codigo, saida = self.rodar("--rascunho")
+                self.assertEqual(codigo, 0, saida)
+                self.assertEqual(self.zenodo.enviado["references"], esperado)
+                self.assertEqual("references:" in saida, bool(linha))
+
     # publicacao
     def preparar(self):
         self.zenodo.criar()
@@ -284,7 +298,8 @@ class TestPublicarZenodo(unittest.TestCase):
 
     def test_configuracao_invalida(self):
         for texto in ('record_id = "100"\n', 'record_id = 100\ndata = "30/12/2026"\n',
-                      'record_id = 100\npdf = "../fora.pdf"\n', 'record_id = 100\npalavras_chave = "a"\n'):
+                      'record_id = 100\npdf = "../fora.pdf"\n', 'record_id = 100\npalavras_chave = "a"\n',
+                      'record_id = 100\nreferencias = "a"\n', 'record_id = 100\nreferencias = [""]\n'):
             self.escrever_toml(texto)
             self.assertEqual(self.rodar("--simular")[0], 1)
         self.assertEqual(self.zenodo.pedidos, [])
