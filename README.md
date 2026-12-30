@@ -128,7 +128,7 @@ publicar_zenodo --publicar [NOME]   # publica, depois de conferência e confirma
 
 O fluxo usa `--rascunho` duas vezes: a primeira reserva o DOI; com o DOI no `.tex` e o PDF compilado, a segunda troca o PDF do rascunho e atualiza versão, data, descrição e tipo (Book). Enquanto o PDF não existir ou não contiver o DOI reservado, nenhum arquivo é enviado. A publicação é definitiva.
 
-A configuração fica em `.pipeline/projeto.toml`. Somente `record_id`, a última versão publicada, é exigido para reservar o DOI; sem `data`, vale o dia da execução; sem `palavras_chave`, `titulo` ou `referencias`, ficam os da versão anterior (`referencias = []` esvazia o campo):
+A configuração fica em `.pipeline/projeto.toml`. Somente `record_id`, a última versão publicada, é exigido para reservar o DOI; sem `data`, vale o dia da execução; sem `palavras_chave`, `titulo`, `referencias` ou `relacionados`, ficam os da versão anterior (`referencias = []` e `relacionados = []` esvaziam o campo). `relacionados` lista DOIs de outros livros, gravados em Related works com a relação "references":
 
 ```toml
 [zenodo]
@@ -140,6 +140,7 @@ descricao = "<p>...</p>"
 palavras_chave = ["...", "..."]
 titulo = "..."
 referencias = ["..."]
+relacionados = ["10.5281/zenodo.1234567"]
 timeout = 300
 ```
 
@@ -351,7 +352,7 @@ publicar_zenodo --publicar [NAME]   # publishes after checks and a typed confirm
 
 The workflow runs `--rascunho` twice: the first run reserves the DOI; once the DOI is in the `.tex` and the PDF is compiled, the second run replaces the draft PDF and updates version, date, description and type (Book). No file is uploaded while the PDF is missing or does not contain the reserved DOI. Publishing is permanent.
 
-Settings live in `.pipeline/projeto.toml`. Only `record_id`, the latest published version, is needed to reserve the DOI; without `data`, the current day is used; without `palavras_chave`, `titulo` or `referencias`, the previous ones are kept (`referencias = []` clears the field):
+Settings live in `.pipeline/projeto.toml`. Only `record_id`, the latest published version, is needed to reserve the DOI; without `data`, the current day is used; without `palavras_chave`, `titulo`, `referencias` or `relacionados`, the previous ones are kept (`referencias = []` and `relacionados = []` clear the field). `relacionados` lists DOIs of other books, stored under Related works with the "references" relation:
 
 ```toml
 [zenodo]
@@ -363,6 +364,7 @@ descricao = "<p>...</p>"
 palavras_chave = ["...", "..."]
 titulo = "..."
 referencias = ["..."]
+relacionados = ["10.5281/zenodo.1234567"]
 timeout = 300
 ```
 

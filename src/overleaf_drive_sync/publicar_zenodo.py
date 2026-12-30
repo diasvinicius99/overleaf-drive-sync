@@ -17,6 +17,8 @@ Secao do .pipeline/projeto.toml (somente record_id e exigido para reservar o DOI
     palavras_chave = ["a", "b"]           opcional; sem ela, ficam as da versao anterior
     titulo = "Livro"                      opcional; sem ele, fica o da versao anterior
     referencias = []                      opcional; sem ela, ficam as da versao anterior; [] esvazia o campo
+    relacionados = ["10.5281/zenodo.1"]   opcional; DOIs de outros livros (Related works, relacao "references");
+                                          sem ela, ficam os da versao anterior; [] esvazia o campo
     timeout = 300                         opcional; segundos de espera no envio do PDF e na publicacao
 
 Lentidao do Zenodo: em 502, 503, 504 ou timeout, leituras, rascunho e metadados sao repetidos ate 3 vezes
@@ -50,6 +52,8 @@ BASE = "https://zenodo.org"
 AGENTE = "overleaf-drive-sync"
 CONFIRMACAO = "PUBLICAR"
 TIPO = {"upload_type": "publication", "publication_type": "book"}
+RELACAO = {"relation": "references", "resource_type": "publication-book"}    # de [zenodo].relacionados
+PADRAO_DOI = re.compile(r"10\.\d{4,9}/\S+")
 
 TIMEOUT = 120                     # s; leituras, rascunho e metadados
 TIMEOUT_ENVIO = 300               # s; envio do PDF e publicacao; configuravel em [zenodo].timeout
@@ -250,11 +254,15 @@ def ler_config(raiz: Path) -> dict:
     if referencias is not None and (not isinstance(referencias, list)
                                     or not all(isinstance(r, str) and r.strip() for r in referencias)):
         falha("[zenodo].referencias deve ser uma lista de textos")
+    relacionados = cfg.get("relacionados")
+    if relacionados is not None and (not isinstance(relacionados, list) or not all(
+            isinstance(d, str) and PADRAO_DOI.fullmatch(d) for d in relacionados)):
+        falha("[zenodo].relacionados deve ser uma lista de DOIs, sem https://doi.org/")
     timeout = cfg.get("timeout", TIMEOUT_ENVIO)
     if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
         falha("[zenodo].timeout deve ser um inteiro positivo, em segundos")
     return {"record_id": rid, "pdf": pdf, "palavras_chave": chaves, "referencias": referencias,
-            "timeout": timeout,
+            "relacionados": relacionados, "timeout": timeout,
             "titulo": str(cfg.get("titulo", "")).strip(), "versao": str(cfg.get("versao", "")).strip(),
             "data": data, "data_fixada": bool(cfg.get("data")), "descricao": str(cfg.get("descricao", "")).strip()}
 
@@ -306,6 +314,8 @@ def desejados(cfg: dict) -> dict:
         campos["title"] = cfg["titulo"]
     if cfg.get("referencias") is not None:      # lista vazia e valida: esvazia o campo herdado
         campos["references"] = cfg["referencias"]
+    if cfg.get("relacionados") is not None:
+        campos["related_identifiers"] = [{"identifier": doi, **RELACAO} for doi in cfg["relacionados"]]
     return campos
 
 
@@ -332,7 +342,9 @@ def normalizar_publico(meta: dict) -> dict:
 
 def _texto(valor) -> str:
     if isinstance(valor, list):
-        valor = "; ".join(map(str, valor))
+        valor = "; ".join(map(_texto, valor))
+    elif isinstance(valor, dict):       # related_identifiers; o Zenodo acrescenta scheme, que nao conta
+        valor = " ".join(str(valor.get(k) or "") for k in ("relation", "identifier", "resource_type"))
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", str(valor or ""))).split())
 
 

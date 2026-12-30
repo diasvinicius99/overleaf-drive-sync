@@ -274,6 +274,25 @@ class TestPublicarZenodo(unittest.TestCase):
                 self.assertEqual(self.zenodo.enviado["references"], esperado)
                 self.assertEqual("references:" in saida, bool(linha))
 
+    def test_relacionados_configurados_esvaziados_ou_herdados(self):
+        base = self.toml.read_text(encoding="utf-8")
+        self.pdf.write_bytes(pdf_com(DOI))
+        antigo = {"identifier": "10.5281/zenodo.7", "relation": "cites", "scheme": "doi"}
+        novo = {"identifier": "10.5281/zenodo.8", "relation": "references", "resource_type": "publication-book"}
+        for linha, esperado in (("", [antigo]), ("relacionados = []\n", []),
+                                ('relacionados = ["10.5281/zenodo.8"]\n', [novo])):
+            with self.subTest(linha=linha):
+                self.zenodo = ServidorFalso()
+                self.zenodo.publicado["metadata"]["related_identifiers"] = [antigo]
+                self.toml.write_text(base + linha, encoding="utf-8")
+                codigo, saida = self.rodar("--rascunho")
+                self.assertEqual(codigo, 0, saida)
+                self.assertEqual(self.zenodo.enviado["related_identifiers"], esperado)
+                self.assertEqual("related_identifiers:" in saida, bool(linha))
+        # o Zenodo devolve o campo com scheme: nao pode contar como diferenca
+        self.zenodo.rascunho["metadata"]["related_identifiers"][0]["scheme"] = "doi"
+        self.assertNotIn("related_identifiers:", self.rodar("--simular")[1])
+
     # publicacao
     def preparar(self):
         self.zenodo.criar()
@@ -446,6 +465,8 @@ class TestPublicarZenodo(unittest.TestCase):
         for texto in ('record_id = "100"\n', 'record_id = 100\ndata = "30/12/2026"\n',
                       'record_id = 100\npdf = "../fora.pdf"\n', 'record_id = 100\npalavras_chave = "a"\n',
                       'record_id = 100\nreferencias = "a"\n', 'record_id = 100\nreferencias = [""]\n',
+                      'record_id = 100\nrelacionados = "10.5281/zenodo.1"\n',
+                      'record_id = 100\nrelacionados = ["https://doi.org/10.5281/zenodo.1"]\n',
                       'record_id = 100\ntimeout = 0\n', 'record_id = 100\ntimeout = "300"\n'):
             self.escrever_toml(texto)
             self.assertEqual(self.rodar("--simular")[0], 1)
